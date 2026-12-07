@@ -123,11 +123,10 @@ def create_app(test_config=None):
                 db.session.commit()
 
         if app.config.get("AUTO_SEED", True):
-            from app.seed import ensure_default_users, seed_database
+            from app.seed import ensure_fresh_defaults
 
             try:
-                seed_database()
-                ensure_default_users()
+                ensure_fresh_defaults()
             except IntegrityError:
                 db.session.rollback()
 

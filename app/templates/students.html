@@ -34,6 +34,13 @@
     </button>
   </div>
 
+  {% if not courses or not batches %}
+  <div class="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 flex items-center justify-between gap-2">
+    <span>Add at least one course and batch timing first before generating student barcodes.</span>
+    <a href="{{ url_for('courses.courses_page') }}" class="font-semibold text-blue-600 hover:underline shrink-0">Go to Courses →</a>
+  </div>
+  {% endif %}
+
   <form method="POST" action="{{ url_for('students.create_student') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
     <div class="lg:col-span-4">
       <label for="quick-name" class="block text-xs font-medium text-gray-600 mb-1">Student Name *</label>

@@ -24,6 +24,9 @@
       </div>
       <div>
         <label for="t-batch" class="block text-xs font-medium text-gray-700 mb-1">Assigned Class &amp; Timing *</label>
+        {% if not batches %}
+        <p class="mb-2 text-xs text-amber-700">Create a course &amp; timing under <a href="{{ url_for('courses.courses_page') }}" class="font-semibold text-blue-600 hover:underline">Courses</a> first.</p>
+        {% endif %}
         <select id="t-batch" name="assigned_batch_id" required class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
           {% for b in batches %}
             <option value="{{ b.id }}">{{ b.course.name }} — {{ b.name }} ({{ b.formatted_timing() }})</option>

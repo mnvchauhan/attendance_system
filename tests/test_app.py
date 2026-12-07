@@ -482,3 +482,50 @@ def test_home_dashboard_charts_and_present_absent_lists(app_instance):
     assert "Present Students Today" in t_html
     assert "Aarav Sharma" in t_html       # Morning
     assert "Oliver Grant" not in t_html   # Evening hidden from Morning teacher
+
+
+def test_fresh_empty_startup_defaults(tmp_path):
+    """Verify clean startup has no sample data, uses WCSC Attendance Manager, and serves wcsc_logo.jpg."""
+    from app.models import Holiday, InstituteSetting
+
+    db_file = tmp_path / "fresh_attendance.db"
+    upload_dir = tmp_path / "fresh_uploads"
+    fresh_app = create_app(
+        {
+            "TESTING": True,
+            "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db_file}",
+            "UPLOAD_FOLDER": str(upload_dir),
+            "AUTO_SEED": True,
+        }
+    )
+
+    with fresh_app.app_context():
+        assert db.session.query(Course).count() == 0
+        assert db.session.query(Batch).count() == 0
+        assert db.session.query(Student).count() == 0
+        assert db.session.query(AttendanceRecord).count() == 0
+        assert db.session.query(Holiday).count() == 0
+        assert db.session.query(User).count() == 1
+        admin = db.session.query(User).filter_by(username="admin").first()
+        assert admin is not None and admin.role == "admin"
+
+        setting = db.session.query(InstituteSetting).first()
+        assert setting is not None
+        assert setting.institute_name == "WCSC Attendance Manager"
+        assert setting.logo_filename == "wcsc_logo.jpg"
+
+    client = fresh_app.test_client()
+    login_html = client.get("/login").data.decode()
+    assert "WCSC Attendance Manager" in login_html
+    assert "/static/uploads/wcsc_logo.jpg" in login_html
+    assert "teacher1" not in login_html
+
+    logo_resp = client.get("/static/uploads/wcsc_logo.jpg")
+    assert logo_resp.status_code == 200
+    assert len(logo_resp.data) > 10000
+
+    login_as(client, "admin", "admin123")
+    for path in ["/", "/scanner", "/students", "/teachers", "/courses", "/attendance", "/reports"]:
+        r = client.get(path)
+        assert r.status_code == 200, f"Fresh GET {path} failed with {r.status_code}"
+        assert "WCSC Attendance Manager" in r.data.decode() or path == "/scanner"

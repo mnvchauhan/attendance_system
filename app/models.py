@@ -82,11 +82,11 @@ class InstituteSetting(db.Model):
     __tablename__ = "institute_settings"
 
     id = db.Column(db.Integer, primary_key=True)
-    institute_name = db.Column(db.String(150), nullable=False, default="Apex Tech Academy")
+    institute_name = db.Column(db.String(150), nullable=False, default="WCSC Attendance Manager")
     institute_tagline = db.Column(
-        db.String(200), nullable=False, default="Barcode Attendance & Academic Operations"
+        db.String(200), nullable=False, default="World Class Skill Centre · ITI Campus, Jail Road"
     )
-    logo_filename = db.Column(db.String(255), nullable=True)
+    logo_filename = db.Column(db.String(255), nullable=True, default="wcsc_logo.jpg")
     low_attendance_threshold = db.Column(db.Integer, nullable=False, default=75)
     duplicate_cooldown_seconds = db.Column(db.Integer, nullable=False, default=60)
     updated_at = db.Column(

@@ -13,8 +13,38 @@ from app.models import (
 from app.utils import today_local
 
 
+def ensure_fresh_defaults():
+    """Ensure WCSC Attendance Manager settings and Main Admin login exist without seeding sample data."""
+    changed = False
+    if not db.session.query(InstituteSetting).first():
+        db.session.add(
+            InstituteSetting(
+                institute_name="WCSC Attendance Manager",
+                institute_tagline="World Class Skill Centre · ITI Campus, Jail Road",
+                logo_filename="wcsc_logo.jpg",
+                low_attendance_threshold=75,
+                duplicate_cooldown_seconds=60,
+            )
+        )
+        changed = True
+
+    if not db.session.query(User).filter_by(role="admin").first():
+        admin = User(
+            username="admin",
+            full_name="Main Admin",
+            role="admin",
+            is_active=True,
+        )
+        admin.set_password("admin123")
+        db.session.add(admin)
+        changed = True
+
+    if changed:
+        db.session.commit()
+
+
 def ensure_default_users():
-    """Ensure the Main Admin user and a sample Teacher/Trainer user exist."""
+    """Ensure Main Admin and (for test fixtures) sample teacher1 exist."""
     changed = False
     if not db.session.query(User).filter_by(role="admin").first():
         admin = User(
@@ -52,16 +82,17 @@ def ensure_default_users():
 
 
 def seed_database(force: bool = False):
-    """Seed sample courses, 2 timings (Morning & Evening), 15 students, holidays, and attendance."""
-    if not force and db.session.query(Course).count() > 0:
-        ensure_default_users()
+    """Initialize fresh empty system by default; seed sample test fixtures only when force=True."""
+    if not force:
+        ensure_fresh_defaults()
         return False
 
     if not db.session.query(InstituteSetting).first():
         db.session.add(
             InstituteSetting(
-                institute_name="Apex Tech Academy",
-                institute_tagline="Barcode Attendance & Academic Operations",
+                institute_name="WCSC Attendance Manager",
+                institute_tagline="World Class Skill Centre · ITI Campus, Jail Road",
+                logo_filename="wcsc_logo.jpg",
                 low_attendance_threshold=75,
                 duplicate_cooldown_seconds=60,
             )

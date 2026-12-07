@@ -45,8 +45,9 @@ def get_settings() -> InstituteSetting:
     setting = db.session.query(InstituteSetting).first()
     if not setting:
         setting = InstituteSetting(
-            institute_name="Apex Tech Academy",
-            institute_tagline="Barcode Attendance & Academic Operations",
+            institute_name="WCSC Attendance Manager",
+            institute_tagline="World Class Skill Centre · ITI Campus, Jail Road",
+            logo_filename="wcsc_logo.jpg",
             low_attendance_threshold=75,
             duplicate_cooldown_seconds=60,
         )

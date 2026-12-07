@@ -1,6 +1,6 @@
-# Barcode-Based Student Attendance & Course Management System
+# WCSC Attendance Manager
 
-A production-ready Flask + SQLAlchemy + Tailwind CSS web application for managing courses, batch schedules, student barcode ID cards (Code128), live kiosk attendance scanning (USB barcode gun + webcam/mobile camera), holidays, and formatted Excel (`.xlsx`) / CSV reports.
+A production-ready Flask + SQLAlchemy + Tailwind CSS web application for **World Class Skill Centre (ITI Campus, Jail Road)** to manage courses, batch timings, student barcode ID cards (Code128), high-speed barcode scanning (USB barcode gun + camera), holidays, and Excel (`.xlsx`) / CSV attendance reports.
 
 ## Tech Stack
 - **Backend:** Python 3.14, Flask, Flask-SQLAlchemy (SQLite by default; switchable to PostgreSQL or MySQL via `DATABASE_URL`)
@@ -23,13 +23,9 @@ A production-ready Flask + SQLAlchemy + Tailwind CSS web application for managin
    python run.py 5004
    ```
    Open **http://127.0.0.1:5050** (or **http://127.0.0.1:5004**) in your browser.
-   On first startup, the database (`instance/attendance.db`) is automatically created and seeded with:
-   - **Main Admin Login:** `admin` / `admin123` (full access to all data, teacher ID creation/deletion, courses, backups)
-   - **Teacher Login:** `teacher1` / `teacher123` (generate student barcode codes, print ID cards, scan/mark attendance, view reports)
-   - **2 Courses:** `WEB101` (Full-Stack Web Development), `PY201` (Python & Data Engineering)
-   - **3 Batches:** `Morning 10:00 AM`, `Afternoon 02:00 PM`, `Evening 04:00 PM` (15-minute late grace period)
-   - **15 Sample Students:** `STU26001` through `STU26015`
-   - **Sample Holidays & 12-day historical attendance** (including low-attendance alerts below 75%)
+   On first startup, a clean database (`instance/attendance.db`) is created with **no sample data** — only:
+   - **Institute Name & Logo:** `WCSC Attendance Manager` with the Sun Foundation / WCSC logo (`app/static/uploads/wcsc_logo.jpg`)
+   - **Main Admin Login:** `admin` / `admin123` (create your own courses, batches, trainer IDs, and student barcodes directly inside the app)
 
 3. **Switching to PostgreSQL or MySQL**:
    Copy `.env.example` to `.env` and set `DATABASE_URL`:
