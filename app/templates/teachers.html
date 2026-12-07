@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Trainers · {{ institute_settings.institute_name }}{% endblock %}
+{% block page_heading %}Trainers / Teachers{% endblock %}
+{% block page_subheading %}Create trainer IDs — each trainer can only add or delete students in their assigned class{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+  <!-- Create Trainer Form -->
+  <section class="lg:col-span-4 rounded-xl border border-gray-200 bg-white p-5 h-fit">
+    <h2 class="text-base font-semibold text-gray-900 mb-3">Create Trainer ID</h2>
+
+    <form method="POST" action="{{ url_for('auth.create_teacher') }}" class="space-y-3">
+      <div>
+        <label for="t-name" class="block text-xs font-medium text-gray-700 mb-1">Trainer Name *</label>
+        <input id="t-name" name="full_name" type="text" required placeholder="Anjali Sharma" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label for="t-username" class="block text-xs font-medium text-gray-700 mb-1">Trainer Login ID *</label>
+        <input id="t-username" name="username" type="text" required autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="trainer2" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-mono">
+      </div>
+      <div>
+        <label for="t-password" class="block text-xs font-medium text-gray-700 mb-1">Password *</label>
+        <input id="t-password" name="password" type="password" required minlength="4" autocomplete="new-password" placeholder="Min 4 characters" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label for="t-batch" class="block text-xs font-medium text-gray-700 mb-1">Assigned Class &amp; Timing *</label>
+        <select id="t-batch" name="assigned_batch_id" required class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+          {% for b in batches %}
+            <option value="{{ b.id }}">{{ b.course.name }} — {{ b.name }} ({{ b.formatted_timing() }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 cursor-pointer">
+        Create Trainer ID
+      </button>
+    </form>
+  </section>
+
+  <!-- Trainers Table -->
+  <section class="lg:col-span-8 rounded-xl border border-gray-200 bg-white overflow-hidden">
+    <div class="border-b border-gray-200 px-5 py-3.5">
+      <h2 class="text-base font-semibold text-gray-900">All Trainers ({{ teachers|length }})</h2>
+    </div>
+
+    <div tabindex="0" role="region" aria-label="Trainer accounts" class="table-wrapper">
+      <table class="text-left text-sm">
+        <thead>
+          <tr class="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
+            <th class="py-2.5 px-4 font-medium">Name</th>
+            <th class="py-2.5 px-4 font-medium">Login ID</th>
+            <th class="py-2.5 px-4 font-medium">Assigned Class &amp; Timing</th>
+            <th class="py-2.5 px-4 font-medium">Codes</th>
+            <th class="py-2.5 px-4 font-medium">Status</th>
+            <th class="py-2.5 px-4 font-medium text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          {% for t in teachers %}
+          <tr class="hover:bg-gray-50">
+            <td class="py-3 px-4 font-medium text-gray-900">{{ t.full_name }}</td>
+            <td class="py-3 px-4 font-mono text-xs text-gray-700">{{ t.username }}</td>
+            <td class="py-3 px-4 text-xs text-gray-600">{{ t.assigned_class_label }}</td>
+            <td class="py-3 px-4 text-xs text-gray-700">{{ student_counts.get(t.id, 0) }}</td>
+            <td class="py-3 px-4">
+              <span class="rounded px-2 py-0.5 text-xs font-medium {% if t.is_active %}bg-emerald-50 text-emerald-700{% else %}bg-gray-100 text-gray-600{% endif %}">
+                {{ 'Active' if t.is_active else 'Disabled' }}
+              </span>
+            </td>
+            <td class="py-3 px-4 text-right whitespace-nowrap space-x-2 text-xs">
+              <button type="button" data-reset-teacher-id="{{ t.id }}" data-reset-teacher-name="{{ t.full_name }}" class="font-medium text-blue-600 hover:underline cursor-pointer">Password</button>
+              <form method="POST" action="{{ url_for('auth.toggle_teacher_active', user_id=t.id) }}" class="inline">
+                <button type="submit" class="font-medium text-gray-600 hover:underline cursor-pointer">{{ 'Disable' if t.is_active else 'Enable' }}</button>
+              </form>
+              <form method="POST" action="{{ url_for('auth.delete_teacher', user_id=t.id) }}" class="inline" data-confirm="Delete teacher ID {{ t.username }}?">
+                <button type="submit" class="font-medium text-rose-600 hover:underline cursor-pointer">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="6" class="py-8 text-center text-sm text-gray-500">No teachers added yet.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<dialog id="reset-pw-dialog" class="modal-dialog" closedby="any" aria-labelledby="reset-pw-title">
+  <form id="reset-pw-form" method="POST" class="p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-gray-200 pb-3">
+      <h1 id="reset-pw-title" class="text-base font-semibold text-gray-900">Reset Password</h1>
+      <button type="button" data-close-dialog aria-label="Close" class="p-1 text-gray-500 cursor-pointer">✕</button>
+    </div>
+    <p id="reset-pw-subtitle" class="text-xs text-gray-600"></p>
+    <div>
+      <label for="new-pw-input" class="block text-xs font-medium text-gray-700 mb-1">New Password *</label>
+      <input id="new-pw-input" name="new_password" type="password" required minlength="4" autocomplete="new-password" class="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-close-dialog class="rounded-lg border border-gray-300 px-4 py-2 text-xs font-medium cursor-pointer">Cancel</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white cursor-pointer">Save</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("[data-reset-teacher-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.getAttribute("data-reset-teacher-id");
+      const name = btn.getAttribute("data-reset-teacher-name");
+      document.getElementById("reset-pw-form").action = `/teachers/${id}/reset-password`;
+      document.getElementById("reset-pw-subtitle").textContent = `New password for ${name}`;
+      document.getElementById("new-pw-input").value = "";
+      document.getElementById("reset-pw-dialog").showModal();
+    });
+  });
+});
+</script>
+{% endblock %}

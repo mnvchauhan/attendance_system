@@ -1,0 +1,287 @@
+{% extends "base.html" %}
+{% block title %}Courses & Batches · {{ institute_settings.institute_name }}{% endblock %}
+{% block page_heading %}Courses &amp; Batches{% endblock %}
+{% block page_subheading %}Manage courses, class timings, and late grace periods{% endblock %}
+
+{% block page_actions %}
+<div class="flex flex-wrap items-center gap-2">
+  <a href="{{ url_for('courses.courses_page', show_archived='0' if show_archived else '1') }}"
+     class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
+    {{ 'Hide Archived' if show_archived else 'Show Archived' }}
+  </a>
+  <button type="button" data-open-dialog="add-batch-dialog" class="rounded-lg border border-gray-300 bg-white px-3.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 cursor-pointer">
+    + New Batch
+  </button>
+  <button type="button" data-open-dialog="add-course-dialog" class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">
+    + New Course
+  </button>
+</div>
+{% endblock %}
+
+{% block content %}
+<section class="space-y-5">
+  {% for course in courses %}
+  <article class="rounded-xl border border-gray-200 bg-white p-5 {% if course.is_archived %}opacity-70{% endif %}">
+    <div class="flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 pb-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <h2 class="text-base font-semibold text-gray-900">{{ course.name }}</h2>
+          <span class="rounded bg-gray-100 px-2 py-0.5 font-mono text-xs text-gray-600">{{ course.code }}</span>
+          {% if course.is_archived %}
+            <span class="rounded bg-amber-50 px-2 py-0.5 text-xs text-amber-700">Archived</span>
+          {% endif %}
+        </div>
+        {% if course.description %}
+          <p class="mt-1 text-sm text-gray-500">{{ course.description }}</p>
+        {% endif %}
+      </div>
+      <div class="flex items-center gap-3 text-xs">
+        <button type="button" data-edit-course="{{ course.to_dict() | tojson }}" class="font-medium text-blue-600 hover:underline cursor-pointer">Edit</button>
+        <form method="POST" action="{{ url_for('courses.toggle_archive_course', course_id=course.id) }}">
+          <button type="submit" class="font-medium text-gray-600 hover:underline cursor-pointer">{{ 'Restore' if course.is_archived else 'Archive' }}</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="mt-4 divide-y divide-gray-100">
+      {% for batch in course.batches %}
+        {% if show_archived or not batch.is_archived %}
+        <div class="py-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium text-gray-900">
+              {{ batch.name }}
+              {% if batch.is_archived %}<span class="text-xs text-gray-400">(Archived)</span>{% endif %}
+            </p>
+            <p class="text-xs text-gray-500">{{ batch.formatted_timing() }} · {{ batch.class_days }} · {{ batch.grace_minutes }}m grace · {{ batch.students|selectattr('is_active')|list|length }} students</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs">
+            <button type="button" data-edit-batch="{{ batch.to_dict() | tojson }}" class="font-medium text-blue-600 hover:underline cursor-pointer">Edit</button>
+            <form method="POST" action="{{ url_for('courses.toggle_archive_batch', batch_id=batch.id) }}">
+              <button type="submit" class="font-medium text-gray-600 hover:underline cursor-pointer">{{ 'Restore' if batch.is_archived else 'Archive' }}</button>
+            </form>
+          </div>
+        </div>
+        {% endif %}
+      {% else %}
+        <p class="py-3 text-sm text-gray-500">No batches added yet.</p>
+      {% endfor %}
+    </div>
+  </article>
+  {% else %}
+  <div class="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">No courses found.</div>
+  {% endfor %}
+</section>
+
+<!-- Dialogs -->
+<dialog id="add-course-dialog" class="modal-dialog" closedby="any" aria-labelledby="add-course-title">
+  <form method="POST" action="{{ url_for('courses.create_course') }}" class="p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-gray-200 pb-3">
+      <h1 id="add-course-title" class="text-base font-semibold">New Course</h1>
+      <button type="button" data-close-dialog aria-label="Close" class="p-1 text-gray-500 cursor-pointer">✕</button>
+    </div>
+    <div class="space-y-3">
+      <div>
+        <label for="c-name" class="block text-xs font-medium mb-1">Course Name *</label>
+        <input id="c-name" name="name" type="text" required autofocus class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="c-code" class="block text-xs font-medium mb-1">Course Code *</label>
+          <input id="c-code" name="code" type="text" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-mono uppercase">
+        </div>
+        <div>
+          <label for="c-weeks" class="block text-xs font-medium mb-1">Weeks</label>
+          <input id="c-weeks" name="duration_weeks" type="number" min="1" value="12" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+      </div>
+      <div>
+        <label for="c-desc" class="block text-xs font-medium mb-1">Description</label>
+        <textarea id="c-desc" name="description" rows="2" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"></textarea>
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-close-dialog class="rounded-lg border border-gray-300 px-4 py-2 text-xs font-medium cursor-pointer">Cancel</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white cursor-pointer">Create</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="edit-course-dialog" class="modal-dialog" closedby="any" aria-labelledby="edit-course-title">
+  <form id="edit-course-form" method="POST" class="p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-gray-200 pb-3">
+      <h1 id="edit-course-title" class="text-base font-semibold">Edit Course</h1>
+      <button type="button" data-close-dialog aria-label="Close" class="p-1 text-gray-500 cursor-pointer">✕</button>
+    </div>
+    <div class="space-y-3">
+      <div>
+        <label for="ec-name" class="block text-xs font-medium mb-1">Course Name *</label>
+        <input id="ec-name" name="name" type="text" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="ec-code" class="block text-xs font-medium mb-1">Course Code *</label>
+          <input id="ec-code" name="code" type="text" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-mono uppercase">
+        </div>
+        <div>
+          <label for="ec-weeks" class="block text-xs font-medium mb-1">Weeks</label>
+          <input id="ec-weeks" name="duration_weeks" type="number" min="1" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+      </div>
+      <div>
+        <label for="ec-desc" class="block text-xs font-medium mb-1">Description</label>
+        <textarea id="ec-desc" name="description" rows="2" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"></textarea>
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-close-dialog class="rounded-lg border border-gray-300 px-4 py-2 text-xs font-medium cursor-pointer">Cancel</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white cursor-pointer">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="add-batch-dialog" class="modal-dialog" closedby="any" aria-labelledby="add-batch-title">
+  <form method="POST" action="{{ url_for('courses.create_batch') }}" class="p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-gray-200 pb-3">
+      <h1 id="add-batch-title" class="text-base font-semibold">Add Batch</h1>
+      <button type="button" data-close-dialog aria-label="Close" class="p-1 text-gray-500 cursor-pointer">✕</button>
+    </div>
+    <div class="space-y-3">
+      <div>
+        <label for="b-course" class="block text-xs font-medium mb-1">Course *</label>
+        <select id="b-course" name="course_id" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+          {% for c in all_active_courses %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="b-name" class="block text-xs font-medium mb-1">Batch Name *</label>
+        <input id="b-name" name="name" type="text" required placeholder="Morning 09:00 AM" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="b-start" class="block text-xs font-medium mb-1">Start Time *</label>
+          <input id="b-start" name="start_time" type="time" required value="10:00" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label for="b-end" class="block text-xs font-medium mb-1">End Time *</label>
+          <input id="b-end" name="end_time" type="time" required value="12:00" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="b-grace" class="block text-xs font-medium mb-1">Grace Period (mins)</label>
+          <input id="b-grace" name="grace_minutes" type="number" min="0" value="15" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label for="b-early" class="block text-xs font-medium mb-1">Early Scan (mins)</label>
+          <input id="b-early" name="early_window_minutes" type="number" min="0" value="45" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+      </div>
+      <fieldset>
+        <legend class="block text-xs font-medium mb-1.5">Class Days</legend>
+        <div class="flex flex-wrap gap-2">
+          {% for day in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}
+          <label class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 text-xs cursor-pointer">
+            <input type="checkbox" name="class_days" value="{{ day }}" {% if day in ['Mon','Tue','Wed','Thu','Fri'] %}checked{% endif %}>
+            <span>{{ day }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-close-dialog class="rounded-lg border border-gray-300 px-4 py-2 text-xs font-medium cursor-pointer">Cancel</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white cursor-pointer">Add Batch</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="edit-batch-dialog" class="modal-dialog" closedby="any" aria-labelledby="edit-batch-title">
+  <form id="edit-batch-form" method="POST" class="p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-gray-200 pb-3">
+      <h1 id="edit-batch-title" class="text-base font-semibold">Edit Batch</h1>
+      <button type="button" data-close-dialog aria-label="Close" class="p-1 text-gray-500 cursor-pointer">✕</button>
+    </div>
+    <div class="space-y-3">
+      <div>
+        <label for="eb-course" class="block text-xs font-medium mb-1">Course *</label>
+        <select id="eb-course" name="course_id" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+          {% for c in all_active_courses %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="eb-name" class="block text-xs font-medium mb-1">Batch Name *</label>
+        <input id="eb-name" name="name" type="text" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="eb-start" class="block text-xs font-medium mb-1">Start Time *</label>
+          <input id="eb-start" name="start_time" type="time" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label for="eb-end" class="block text-xs font-medium mb-1">End Time *</label>
+          <input id="eb-end" name="end_time" type="time" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="eb-grace" class="block text-xs font-medium mb-1">Grace Period (mins)</label>
+          <input id="eb-grace" name="grace_minutes" type="number" min="0" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label for="eb-early" class="block text-xs font-medium mb-1">Early Scan (mins)</label>
+          <input id="eb-early" name="early_window_minutes" type="number" min="0" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+      </div>
+      <fieldset>
+        <legend class="block text-xs font-medium mb-1.5">Class Days</legend>
+        <div class="flex flex-wrap gap-2">
+          {% for day in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}
+          <label class="inline-flex items-center gap-1 rounded border border-gray-300 px-2 py-1 text-xs cursor-pointer">
+            <input type="checkbox" name="class_days" value="{{ day }}" class="eb-day-check">
+            <span>{{ day }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-close-dialog class="rounded-lg border border-gray-300 px-4 py-2 text-xs font-medium cursor-pointer">Cancel</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white cursor-pointer">Save</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("[data-edit-course]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const c = JSON.parse(btn.getAttribute("data-edit-course"));
+      document.getElementById("edit-course-form").action = `/courses/${c.id}/edit`;
+      document.getElementById("ec-name").value = c.name || "";
+      document.getElementById("ec-code").value = c.code || "";
+      document.getElementById("ec-weeks").value = c.duration_weeks || 12;
+      document.getElementById("ec-desc").value = c.description || "";
+      document.getElementById("edit-course-dialog").showModal();
+    });
+  });
+
+  document.querySelectorAll("[data-edit-batch]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const b = JSON.parse(btn.getAttribute("data-edit-batch"));
+      document.getElementById("edit-batch-form").action = `/batches/${b.id}/edit`;
+      document.getElementById("eb-course").value = String(b.course_id);
+      document.getElementById("eb-name").value = b.name || "";
+      document.getElementById("eb-start").value = b.start_time || "10:00";
+      document.getElementById("eb-end").value = b.end_time || "12:00";
+      document.getElementById("eb-grace").value = b.grace_minutes ?? 15;
+      document.getElementById("eb-early").value = b.early_window_minutes ?? 45;
+      const days = (b.class_days || "").split(",").map((d) => d.trim());
+      document.querySelectorAll(".eb-day-check").forEach((cb) => (cb.checked = days.includes(cb.value)));
+      document.getElementById("edit-batch-dialog").showModal();
+    });
+  });
+});
+</script>
+{% endblock %}

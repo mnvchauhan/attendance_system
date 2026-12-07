@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}Attendance · {{ institute_settings.institute_name }}{% endblock %}
+{% block page_heading %}Attendance Logs{% endblock %}
+{% block page_subheading %}View daily attendance, record leave, and check holidays{% endblock %}
+
+{% block page_actions %}
+<button type="button" data-open-dialog="manual-leave-dialog" class="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">
+  + Manual Entry / Leave
+</button>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+  <div class="xl:col-span-8 space-y-4">
+    <section class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+      <div class="border-b border-gray-200 p-4">
+        <search>
+          <form method="GET" action="{{ url_for('main.attendance_logs') }}" class="flex flex-wrap items-center gap-2.5">
+            <input id="att-date" name="date" type="date" aria-label="Date" value="{{ target_date }}" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+            <select id="att-batch" name="batch_id" aria-label="Batch" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+              <option value="">All Batches</option>
+              {% for b in batches %}
+                <option value="{{ b.id }}" {% if selected_batch_id == b.id %}selected{% endif %}>{{ b.name }}</option>
+              {% endfor %}
+            </select>
+            <select id="att-status" name="status" aria-label="Status" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+              <option value="">All Status</option>
+              {% for st in ['Present', 'Late', 'Absent', 'Leave'] %}
+                <option value="{{ st }}" {% if selected_status == st %}selected{% endif %}>{{ st }}</option>
+              {% endfor %}
+            </select>
+            <input id="att-q" name="q" type="search" aria-label="Search student" value="{{ search_q }}" placeholder="Name or code..." class="flex-1 min-w-[9rem] rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+            <button type="submit" class="rounded-lg border border-gray-300 bg-gray-50 px-3.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 cursor-pointer">Filter</button>
+          </form>
+        </search>
+      </div>
+
+      <div tabindex="0" role="region" aria-label="Attendance records" class="table-wrapper max-h-[60vh]">
+        <table class="text-left text-sm">
+          <thead>
+            <tr class="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
+              <th class="py-2.5 px-3 font-medium">Student</th>
+              <th class="py-2.5 px-3 font-medium">Batch</th>
+              <th class="py-2.5 px-3 font-medium">Status</th>
+              <th class="py-2.5 px-3 font-medium">Time</th>
+              <th class="py-2.5 px-3 font-medium text-right">Change</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            {% for rec in records %}
+            <tr class="hover:bg-gray-50">
+              <td class="py-2.5 px-3">
+                <p class="font-medium text-gray-900">{{ rec.student.full_name }}</p>
+                <p class="text-xs font-mono text-gray-500">{{ rec.student.student_code }}</p>
+              </td>
+              <td class="py-2.5 px-3 text-xs text-gray-600">{{ rec.batch.name }}</td>
+              <td class="py-2.5 px-3">
+                <span class="rounded px-2 py-0.5 text-xs font-medium
+                  {% if rec.status == 'Present' %}bg-emerald-50 text-emerald-700
+                  {% elif rec.status == 'Late' %}bg-amber-50 text-amber-700
+                  {% elif rec.status == 'Leave' %}bg-blue-50 text-blue-700
+                  {% else %}bg-rose-50 text-rose-700{% endif %}">
+                  {{ rec.status }}
+                </span>
+              </td>
+              <td class="py-2.5 px-3 text-xs text-gray-500">{{ rec.check_in_time.strftime('%I:%M %p') if rec.check_in_time else '—' }}</td>
+              <td class="py-2.5 px-3 text-right whitespace-nowrap">
+                <div class="inline-flex rounded border border-gray-200 overflow-hidden">
+                  {% for st in ['Present', 'Late', 'Leave', 'Absent'] %}
+                  <button type="button" data-quick-override data-student-id="{{ rec.student_id }}" data-date="{{ target_date }}" data-status="{{ st }}"
+                          class="px-2 py-1 text-[11px] font-medium cursor-pointer {% if rec.status == st %}bg-blue-600 text-white{% else %}bg-white text-gray-600 hover:bg-gray-50{% endif %}">
+                    {{ st[0] if st != 'Leave' else 'LV' }}
+                  </button>
+                  {% endfor %}
+                </div>
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="py-10 text-center text-sm text-gray-500">No records for {{ target_date }}.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Holiday Calendar -->
+  <div id="holidays-panel" class="xl:col-span-4">
+    <section class="rounded-xl border border-gray-200 bg-white p-5 space-y-4">
+      <div>
+        <h2 class="text-base font-semibold text-gray-900">Holidays</h2>
+        <p class="text-xs text-gray-500">Holidays are excluded from attendance % penalties.</p>
+      </div>
+
+      {% if current_user and current_user.is_admin %}
+      <form id="add-holiday-form" class="space-y-2.5 border-b border-gray-100 pb-4">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="h-date" class="block text-xs font-medium mb-1">Date *</label>
+            <input id="h-date" name="date" type="date" required value="{{ today_iso }}" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm">
+          </div>
+          <div>
+            <label for="h-type" class="block text-xs font-medium mb-1">Type</label>
+            <select id="h-type" name="holiday_type" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm">
+              <option value="Institute Holiday">Institute</option>
+              <option value="Public Holiday">Public</option>
+              <option value="Exam Prep Break">Exam Break</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="h-title" class="block text-xs font-medium mb-1">Title *</label>
+          <input id="h-title" name="title" type="text" required placeholder="e.g. Independence Day" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm">
+        </div>
+        <div>
+          <label for="h-course" class="block text-xs font-medium mb-1">Course</label>
+          <select id="h-course" name="course_id" class="w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm">
+            <option value="">All Courses</option>
+            {% for c in courses %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="w-full rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">
+          Add Holiday
+        </button>
+      </form>
+      {% endif %}
+
+      <ul class="space-y-2 max-h-80 overflow-y-auto">
+        {% for h in holidays %}
+        <li class="flex items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2">
+          <div>
+            <p class="text-xs font-mono text-gray-500">{{ h.date.isoformat() }}</p>
+            <p class="text-sm font-medium text-gray-900">{{ h.title }}</p>
+          </div>
+          {% if current_user and current_user.is_admin %}
+            <button type="button" data-delete-holiday="{{ h.id }}" class="text-xs font-medium text-rose-600 hover:underline cursor-pointer">Delete</button>
+          {% endif %}
+        </li>
+        {% else %}
+        <li class="py-4 text-center text-xs text-gray-500">No holidays added.</li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
+
+<!-- Manual Entry Dialog -->
+<dialog id="manual-leave-dialog" class="modal-dialog" closedby="any" aria-labelledby="manual-leave-title">
+  <form id="manual-leave-form" class="p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-gray-200 pb-3">
+      <h1 id="manual-leave-title" class="text-base font-semibold">Manual Entry / Leave</h1>
+      <button type="button" data-close-dialog aria-label="Close" class="p-1 text-gray-500 cursor-pointer">✕</button>
+    </div>
+    <div class="space-y-3">
+      <div>
+        <label for="ml-student" class="block text-xs font-medium mb-1">Student *</label>
+        <select id="ml-student" name="student_id" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+          {% for s in students %}<option value="{{ s.id }}">{{ s.full_name }} ({{ s.student_code }})</option>{% endfor %}
+        </select>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="ml-date" class="block text-xs font-medium mb-1">Date *</label>
+          <input id="ml-date" name="date" type="date" required value="{{ target_date }}" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label for="ml-status" class="block text-xs font-medium mb-1">Status *</label>
+          <select id="ml-status" name="status" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+            <option value="Leave">Leave</option>
+            <option value="Present">Present</option>
+            <option value="Late">Late</option>
+            <option value="Absent">Absent</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label for="ml-notes" class="block text-xs font-medium mb-1">Notes</label>
+        <input id="ml-notes" name="notes" type="text" placeholder="Optional note" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-close-dialog class="rounded-lg border border-gray-300 px-4 py-2 text-xs font-medium cursor-pointer">Cancel</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white cursor-pointer">Save</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("[data-quick-override]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const res = await fetch("/api/attendance/manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          student_id: btn.getAttribute("data-student-id"),
+          date: btn.getAttribute("data-date"),
+          status: btn.getAttribute("data-status")
+        })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        window.showToast(data.message, "success");
+        setTimeout(() => window.location.reload(), 300);
+      } else {
+        window.showToast(data.message || "Error", "error");
+      }
+    });
+  });
+
+  const mlForm = document.getElementById("manual-leave-form");
+  if (mlForm) {
+    mlForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/attendance/manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(new FormData(mlForm).entries()))
+      });
+      const data = await res.json();
+      if (data.ok) {
+        document.getElementById("manual-leave-dialog").close();
+        window.showToast(data.message, "success");
+        setTimeout(() => window.location.reload(), 300);
+      } else {
+        window.showToast(data.message || "Failed", "error");
+      }
+    });
+  }
+
+  const holForm = document.getElementById("add-holiday-form");
+  if (holForm) {
+    holForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/holidays", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(new FormData(holForm).entries()))
+      });
+      const data = await res.json();
+      if (data.ok) {
+        window.showToast(data.message, "success");
+        setTimeout(() => window.location.reload(), 300);
+      } else {
+        window.showToast(data.message || "Failed", "error");
+      }
+    });
+  }
+
+  document.querySelectorAll("[data-delete-holiday]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const res = await fetch(`/api/holidays/${btn.getAttribute("data-delete-holiday")}`, { method: "DELETE" });
+      const data = await res.json();
+      if (data.ok) {
+        window.showToast(data.message, "success");
+        setTimeout(() => window.location.reload(), 300);
+      }
+    });
+  });
+});
+</script>
+{% endblock %}

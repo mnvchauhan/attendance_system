@@ -1,0 +1,420 @@
+{% extends "base.html" %}
+{% block title %}Students · {{ institute_settings.institute_name }}{% endblock %}
+{% block page_heading %}{{ 'Students & Barcode Generator' if current_user and current_user.is_admin else 'My Class Students' }}{% endblock %}
+{% block page_subheading %}{% if current_user and current_user.is_teacher %}{{ current_user.assigned_class_label }} · Check &amp; Edit Students{% else %}Main Dashboard: generate student barcodes and print ID cards{% endif %}{% endblock %}
+
+{% block head_extra %}
+<script src="{{ url_for('static', filename='vendor/JsBarcode.all.min.js') }}"></script>
+{% endblock %}
+
+{% block page_actions %}
+{% if current_user and current_user.is_admin %}
+<div class="flex flex-wrap items-center gap-2">
+  <button type="button" data-open-dialog="bulk-csv-dialog" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 cursor-pointer">
+    Import CSV
+  </button>
+  <button id="print-selected-ids-btn" type="button" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 cursor-pointer">
+    Print Selected
+  </button>
+  <a href="{{ url_for('students.id_cards_page', course_id=selected_course_id, batch_id=selected_batch_id) }}" class="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700">
+    Print ID Cards
+  </a>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+{% if current_user and current_user.is_admin %}
+<!-- Main Admin Only: Barcode Code Generator -->
+<section class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5 space-y-3">
+  <div class="flex items-center justify-between gap-2">
+    <h2 class="text-sm font-semibold text-gray-900">Generate Student Barcode</h2>
+    <button type="button" data-open-dialog="add-student-dialog" class="text-xs font-medium text-blue-600 hover:underline cursor-pointer">
+      + Full Form (Photo)
+    </button>
+  </div>
+
+  <form method="POST" action="{{ url_for('students.create_student') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+    <div class="lg:col-span-4">
+      <label for="quick-name" class="block text-xs font-medium text-gray-600 mb-1">Student Name *</label>
+      <input id="quick-name" name="full_name" type="text" required placeholder="e.g. Riya Kapoor" class="w-full min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm">
+    </div>
+    <div class="lg:col-span-3">
+      <label for="quick-course" class="block text-xs font-medium text-gray-600 mb-1">Course *</label>
+      <select id="quick-course" name="course_id" required class="w-full min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm">
+        {% for c in courses %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="lg:col-span-3">
+      <label for="quick-batch" class="block text-xs font-medium text-gray-600 mb-1">Timing *</label>
+      <select id="quick-batch" name="batch_id" required class="w-full min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm">
+        {% for b in batches %}<option value="{{ b.id }}" data-course-id="{{ b.course_id }}">{{ b.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="lg:col-span-2">
+      <button type="submit" class="w-full min-h-[44px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 cursor-pointer">
+        Generate
+      </button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+<!-- Search Bar -->
+<section class="rounded-xl border border-gray-200 bg-white p-3.5 sm:p-4">
+  <search>
+    <form method="GET" action="{{ url_for('students.students_page') }}" class="flex flex-wrap items-center gap-2.5">
+      <label for="filter-q" class="visually-hidden">Search student</label>
+      <input id="filter-q" name="q" type="search" value="{{ search_q }}" placeholder="Search student name or code..."
+             class="flex-1 min-w-[12rem] min-h-[42px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm">
+      {% if current_user and current_user.is_admin %}
+      <select id="filter-batch" name="batch_id" aria-label="Timing" class="min-h-[42px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+        <option value="">All Timings</option>
+        {% for b in batches %}<option value="{{ b.id }}" {% if selected_batch_id == b.id %}selected{% endif %}>{{ b.course.code }} · {{ b.name }}</option>{% endfor %}
+      </select>
+      {% endif %}
+      <button type="submit" class="min-h-[42px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 cursor-pointer">Search</button>
+    </form>
+  </search>
+</section>
+
+<!-- Mobile Card List (Phone-First) -->
+<section class="md:hidden space-y-2.5">
+  {% for item in student_rows %}
+  {% set s = item.student %}
+  {% set st = item.stats %}
+  <article class="rounded-xl border border-gray-200 bg-white p-4 space-y-3">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <p class="text-base font-semibold text-gray-900 truncate">{{ s.full_name }}</p>
+        <p class="text-xs text-gray-500">{{ s.roll_number }} · {{ s.batch.name }}</p>
+      </div>
+      {% if st.has_records %}
+        <span class="shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold {% if st.percentage < institute_settings.low_attendance_threshold %}bg-rose-50 text-rose-700{% else %}bg-emerald-50 text-emerald-700{% endif %}">
+          {{ st.percentage }}%
+        </span>
+      {% endif %}
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
+      <button type="button" data-preview-barcode="{{ s.student_code }}" data-preview-name="{{ s.full_name }}"
+              class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 font-mono text-xs font-semibold text-gray-800 cursor-pointer">
+        {{ s.student_code }}
+      </button>
+
+      <div class="flex items-center gap-2">
+        <button type="button" data-edit-student="{{ s.to_dict() | tojson }}" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 cursor-pointer">
+          Edit
+        </button>
+        {% if current_user and current_user.is_admin %}
+          <form method="POST" action="{{ url_for('students.regenerate_student_code', student_id=s.id) }}" class="inline">
+            <button type="submit" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 cursor-pointer">New Code</button>
+          </form>
+          <form method="POST" action="{{ url_for('students.delete_student', student_id=s.id) }}" class="inline" data-confirm="Delete student {{ s.full_name }}?">
+            <button type="submit" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 cursor-pointer">Delete</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  </article>
+  {% else %}
+  <div class="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">No students found.</div>
+  {% endfor %}
+</section>
+
+<!-- Desktop Table -->
+<section class="hidden md:block rounded-xl border border-gray-200 bg-white overflow-hidden">
+  <div tabindex="0" role="region" aria-labelledby="students-table-caption" class="table-wrapper max-h-[65vh]">
+    <table class="text-left text-sm">
+      <caption id="students-table-caption" class="visually-hidden">Students list</caption>
+      <thead>
+        <tr class="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
+          {% if current_user and current_user.is_admin %}
+            <th class="py-2.5 px-3 w-10"><input id="select-all-students" type="checkbox" aria-label="Select all"></th>
+          {% endif %}
+          <th class="py-2.5 px-3 font-medium">Student</th>
+          <th class="py-2.5 px-3 font-medium">Barcode Code</th>
+          <th class="py-2.5 px-3 font-medium">Class &amp; Timing</th>
+          <th class="py-2.5 px-3 font-medium">Attendance</th>
+          <th class="py-2.5 px-3 font-medium text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for item in student_rows %}
+        {% set s = item.student %}
+        {% set st = item.stats %}
+        <tr class="hover:bg-gray-50">
+          {% if current_user and current_user.is_admin %}
+            <td class="py-2.5 px-3"><input type="checkbox" class="student-row-check h-4 w-4 rounded" value="{{ s.id }}" aria-label="Select {{ s.full_name }}"></td>
+          {% endif %}
+          <td class="py-2.5 px-3">
+            <p class="font-medium text-gray-900">{{ s.full_name }}</p>
+            <p class="text-xs text-gray-500">{{ s.roll_number }}</p>
+          </td>
+          <td class="py-2.5 px-3">
+            <button type="button" data-preview-barcode="{{ s.student_code }}" data-preview-name="{{ s.full_name }}"
+                    class="rounded border border-gray-200 bg-gray-50 px-2 py-0.5 font-mono text-xs font-semibold text-gray-800 hover:border-blue-400 cursor-pointer">
+              {{ s.student_code }}
+            </button>
+          </td>
+          <td class="py-2.5 px-3 text-xs text-gray-600">
+            <p class="font-medium text-gray-800">{{ s.course.name }}</p>
+            <p>{{ s.batch.name }}</p>
+          </td>
+          <td class="py-2.5 px-3 text-xs">
+            {% if st.has_records %}
+              <span class="font-semibold {% if st.percentage < institute_settings.low_attendance_threshold %}text-rose-600{% else %}text-emerald-700{% endif %}">{{ st.percentage }}%</span>
+            {% else %}
+              <span class="text-gray-400">—</span>
+            {% endif %}
+          </td>
+          <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-2 text-xs">
+            <button type="button" data-preview-barcode="{{ s.student_code }}" data-preview-name="{{ s.full_name }}" class="font-medium text-blue-600 hover:underline cursor-pointer">Barcode</button>
+            <button type="button" data-edit-student="{{ s.to_dict() | tojson }}" class="font-medium text-gray-700 hover:underline cursor-pointer">Edit</button>
+            {% if current_user and current_user.is_admin %}
+              <form method="POST" action="{{ url_for('students.regenerate_student_code', student_id=s.id) }}" class="inline">
+                <button type="submit" class="font-medium text-gray-600 hover:underline cursor-pointer">New Code</button>
+              </form>
+              <a href="{{ url_for('students.id_cards_page', ids=s.id) }}" class="font-medium text-gray-600 hover:underline">Card</a>
+              <form method="POST" action="{{ url_for('students.delete_student', student_id=s.id) }}" class="inline" data-confirm="Delete student {{ s.full_name }}?">
+                <button type="submit" class="font-medium text-rose-600 hover:underline cursor-pointer">Delete</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="py-10 text-center text-sm text-gray-500">No students found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if current_user and current_user.is_admin %}
+<!-- Add Student Modal -->
+<dialog id="add-student-dialog" class="modal-dialog modal-lg" closedby="any" aria-labelledby="add-student-title">
+  <form method="POST" action="{{ url_for('students.create_student') }}" enctype="multipart/form-data" class="p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-gray-200 pb-3">
+      <h1 id="add-student-title" class="text-base font-semibold text-gray-900">Add Student &amp; Generate Barcode</h1>
+      <button type="button" data-close-dialog aria-label="Close" class="p-1 text-gray-500 cursor-pointer">✕</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label for="add-full-name" class="block text-xs font-medium mb-1">Full Name *</label>
+        <input id="add-full-name" name="full_name" type="text" required autofocus class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+      </div>
+      <div>
+        <label for="add-job-role" class="block text-xs font-medium mb-1">Job Role</label>
+        <input id="add-job-role" name="job_role" type="text" placeholder="e.g. Web Developer" class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+      </div>
+      <div>
+        <label for="add-roll" class="block text-xs font-medium mb-1">Roll Number (auto if blank)</label>
+        <input id="add-roll" name="roll_number" type="text" class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+      </div>
+      <div>
+        <label for="add-email" class="block text-xs font-medium mb-1">Email</label>
+        <input id="add-email" name="email" type="email" autocomplete="email" class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+      </div>
+      <div>
+        <label for="add-phone" class="block text-xs font-medium mb-1">Phone</label>
+        <input id="add-phone" name="phone" type="tel" autocomplete="tel" class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+      </div>
+      <div>
+        <label for="add-course-select" class="block text-xs font-medium mb-1">Course *</label>
+        <select id="add-course-select" name="course_id" required class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+          {% for c in courses %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="add-batch-select" class="block text-xs font-medium mb-1">Timing *</label>
+        <select id="add-batch-select" name="batch_id" required class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+          {% for b in batches %}<option value="{{ b.id }}" data-course-id="{{ b.course_id }}">{{ b.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="add-barcode" class="block text-xs font-medium mb-1">Custom Code (auto if blank)</label>
+        <input id="add-barcode" name="student_code" type="text" class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm font-mono uppercase">
+      </div>
+      <div>
+        <label for="add-photo" class="block text-xs font-medium mb-1">Photo</label>
+        <input id="add-photo" name="photo" type="file" accept="image/*" class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-xs">
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-close-dialog class="rounded-lg border border-gray-300 px-4 py-2 text-xs font-medium cursor-pointer">Cancel</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white cursor-pointer">Generate Barcode</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Bulk CSV Modal -->
+<dialog id="bulk-csv-dialog" class="modal-dialog" closedby="any" aria-labelledby="bulk-csv-title">
+  <form method="POST" action="{{ url_for('students.bulk_upload_csv') }}" enctype="multipart/form-data" class="p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-gray-200 pb-3">
+      <h1 id="bulk-csv-title" class="text-base font-semibold text-gray-900">Import Students CSV</h1>
+      <button type="button" data-close-dialog aria-label="Close" class="p-1 text-gray-500 cursor-pointer">✕</button>
+    </div>
+    <p class="text-xs text-gray-600">Columns: <code class="font-mono">Name, Roll_Number, Phone, Email, Course, Batch</code></p>
+    <a href="{{ url_for('students.download_csv_template') }}" class="inline-block text-xs font-medium text-blue-600 hover:underline">Download Sample CSV →</a>
+    <div>
+      <label for="csv-file-input" class="block text-xs font-medium mb-1">CSV File *</label>
+      <input id="csv-file-input" name="csv_file" type="file" accept=".csv,text/csv" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-close-dialog class="rounded-lg border border-gray-300 px-4 py-2 text-xs font-medium cursor-pointer">Cancel</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white cursor-pointer">Import</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+
+<!-- Edit Student Modal (Both Admin & Teacher for their class) -->
+<dialog id="edit-student-dialog" class="modal-dialog modal-lg" closedby="any" aria-labelledby="edit-student-title">
+  <form id="edit-student-form" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-gray-200 pb-3">
+      <h1 id="edit-student-title" class="text-base font-semibold text-gray-900">Edit Student</h1>
+      <button type="button" data-close-dialog aria-label="Close" class="p-1 text-gray-500 cursor-pointer">✕</button>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label for="edit-full-name" class="block text-xs font-medium mb-1">Full Name *</label>
+        <input id="edit-full-name" name="full_name" type="text" required class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+      </div>
+      <div>
+        <label for="edit-job-role" class="block text-xs font-medium mb-1">Job Role</label>
+        <input id="edit-job-role" name="job_role" type="text" placeholder="e.g. Web Developer" class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+      </div>
+      <div>
+        <label for="edit-roll" class="block text-xs font-medium mb-1">Roll Number *</label>
+        <input id="edit-roll" name="roll_number" type="text" required class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+      </div>
+      <div>
+        <label for="edit-email" class="block text-xs font-medium mb-1">Email</label>
+        <input id="edit-email" name="email" type="email" class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+      </div>
+      <div>
+        <label for="edit-phone" class="block text-xs font-medium mb-1">Phone</label>
+        <input id="edit-phone" name="phone" type="tel" class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+      </div>
+      <div {% if current_user and current_user.is_teacher %}class="hidden"{% endif %}>
+        <label for="edit-course-select" class="block text-xs font-medium mb-1">Course *</label>
+        <select id="edit-course-select" name="course_id" required class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+          {% for c in courses %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div {% if current_user and current_user.is_teacher %}class="hidden"{% endif %}>
+        <label for="edit-batch-select" class="block text-xs font-medium mb-1">Timing *</label>
+        <select id="edit-batch-select" name="batch_id" required class="w-full min-h-[42px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+          {% for b in batches %}<option value="{{ b.id }}" data-course-id="{{ b.course_id }}">{{ b.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="sm:col-span-2">
+        <label for="edit-photo" class="block text-xs font-medium mb-1">Photo</label>
+        <input id="edit-photo" name="photo" type="file" accept="image/*" class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-xs">
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-close-dialog class="rounded-lg border border-gray-300 px-4 py-2 text-xs font-medium cursor-pointer">Cancel</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white cursor-pointer">Save Changes</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Barcode Preview Modal -->
+<dialog id="barcode-preview-dialog" class="modal-dialog" closedby="any" aria-labelledby="barcode-preview-title">
+  <div class="p-6 space-y-4 text-center">
+    <h1 id="barcode-preview-title" class="text-base font-semibold text-gray-900">Student Barcode</h1>
+    <p id="barcode-preview-student" class="text-sm text-gray-600"></p>
+    <div class="flex justify-center rounded-lg border border-gray-200 bg-white p-4">
+      <svg id="barcode-preview-svg"></svg>
+    </div>
+    <form method="dialog">
+      <button type="submit" autofocus class="rounded-lg bg-blue-600 px-5 py-2 text-xs font-medium text-white cursor-pointer">Close</button>
+    </form>
+  </div>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  function wireCourseBatchFilter(courseSelId, batchSelId) {
+    const courseSel = document.getElementById(courseSelId);
+    const batchSel = document.getElementById(batchSelId);
+    if (!courseSel || !batchSel) return;
+    const allOpts = [...batchSel.querySelectorAll("option")];
+    function sync() {
+      const cid = courseSel.value;
+      let firstVisible = null;
+      allOpts.forEach((opt) => {
+        const match = opt.dataset.courseId === cid;
+        opt.hidden = !match;
+        opt.disabled = !match;
+        if (match && !firstVisible) firstVisible = opt;
+      });
+      if (batchSel.selectedOptions[0]?.disabled && firstVisible) batchSel.value = firstVisible.value;
+    }
+    courseSel.addEventListener("change", sync);
+    sync();
+  }
+  wireCourseBatchFilter("quick-course", "quick-batch");
+  wireCourseBatchFilter("add-course-select", "add-batch-select");
+  wireCourseBatchFilter("edit-course-select", "edit-batch-select");
+
+  document.querySelectorAll("[data-edit-student]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const s = JSON.parse(btn.getAttribute("data-edit-student"));
+      document.getElementById("edit-student-form").action = `/students/${s.id}/edit`;
+      document.getElementById("edit-full-name").value = s.full_name || "";
+      document.getElementById("edit-job-role").value = s.raw_job_role || "";
+      document.getElementById("edit-roll").value = s.roll_number || "";
+      document.getElementById("edit-email").value = s.email || "";
+      document.getElementById("edit-phone").value = s.phone || "";
+      const courseSel = document.getElementById("edit-course-select");
+      courseSel.value = String(s.course_id);
+      courseSel.dispatchEvent(new Event("change"));
+      document.getElementById("edit-batch-select").value = String(s.batch_id);
+      document.getElementById("edit-student-dialog").showModal();
+    });
+  });
+
+  document.querySelectorAll("[data-preview-barcode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const code = btn.getAttribute("data-preview-barcode");
+      const name = btn.getAttribute("data-preview-name");
+      document.getElementById("barcode-preview-student").textContent = `${name} (${code})`;
+      if (window.JsBarcode) {
+        JsBarcode("#barcode-preview-svg", code, {
+          format: "CODE128",
+          lineColor: "#111827",
+          width: 2,
+          height: 64,
+          displayValue: true,
+          fontSize: 14
+        });
+      }
+      document.getElementById("barcode-preview-dialog").showModal();
+    });
+  });
+
+  const selectAll = document.getElementById("select-all-students");
+  const rowChecks = () => [...document.querySelectorAll(".student-row-check")];
+  if (selectAll) {
+    selectAll.addEventListener("change", () => {
+      rowChecks().forEach((c) => (c.checked = selectAll.checked));
+    });
+  }
+  const printSelBtn = document.getElementById("print-selected-ids-btn");
+  if (printSelBtn) {
+    printSelBtn.addEventListener("click", () => {
+      const ids = rowChecks().filter((c) => c.checked).map((c) => c.value);
+      if (!ids.length) {
+        window.showToast("Select at least one student checkbox.", "warning");
+        return;
+      }
+      window.location.href = `/students/id-cards?ids=${ids.join(",")}`;
+    });
+  }
+});
+</script>
+{% endblock %}

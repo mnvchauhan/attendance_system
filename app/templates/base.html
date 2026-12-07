@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}{{ institute_settings.institute_name }}{% endblock %}</title>
+  <script src="{{ url_for('static', filename='vendor/tailwindcss.min.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="min-h-screen bg-gray-50 text-gray-900 antialiased flex flex-col">
+
+  {% set is_admin = current_user and current_user.is_admin %}
+  {% if is_admin %}
+    {% set nav_items = [
+      ('dashboard', url_for('main.dashboard'), 'Home', 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6'),
+      ('scanner', url_for('main.scanner'), 'Scan', 'M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10'),
+      ('students', url_for('students.students_page'), 'Barcodes', 'M4 6h2v12H4V6zm4 0h1v12H8V6zm3 0h2v12h-2V6zm4 0h1v12h-1V6zm3 0h2v12h-2V6z'),
+      ('teachers', url_for('auth.teachers_page'), 'Trainers', 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z'),
+      ('reports', url_for('main.reports_settings'), 'Reports', 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z')
+    ] %}
+  {% else %}
+    {% set nav_items = [
+      ('dashboard', url_for('main.dashboard'), 'Home', 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6'),
+      ('scanner', url_for('main.scanner'), 'Scan', 'M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10'),
+      ('students', url_for('students.students_page'), 'Students', 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197'),
+      ('attendance', url_for('main.attendance_logs'), 'Logs', 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z')
+    ] %}
+  {% endif %}
+
+  <!-- Clean White Top Bar -->
+  <header class="app-topbar sticky top-0 z-30 border-b border-gray-200 bg-white">
+    <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
+      <a href="{{ url_for('main.dashboard') }}" class="flex items-center gap-2.5 min-w-0">
+        {% if institute_settings.logo_filename %}
+          <img src="{{ url_for('static', filename='uploads/' + institute_settings.logo_filename) }}" alt="{{ institute_settings.institute_name }}" class="h-8 w-8 rounded-lg object-contain border border-gray-200 bg-white shrink-0">
+        {% else %}
+          <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-xs font-bold text-white">
+            {{ institute_settings.institute_name[:2].upper() }}
+          </span>
+        {% endif %}
+        <div class="min-w-0">
+          <span class="block text-sm font-semibold text-gray-900 truncate">{{ institute_settings.institute_name }}</span>
+          <span class="block text-[11px] text-gray-500 sm:hidden">{{ 'Main Dashboard' if is_admin else 'Teacher Dashboard' }}</span>
+        </div>
+      </a>
+
+      <!-- Desktop Nav -->
+      <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-1">
+        {% for key, href, label, icon_path in nav_items %}
+          <a href="{{ href }}"
+             {% if active_page == key %}aria-current="page"{% endif %}
+             class="rounded-lg px-3 py-1.5 text-sm font-medium transition-colors
+               {% if active_page == key %}bg-blue-50 text-blue-700{% else %}text-gray-600 hover:bg-gray-100 hover:text-gray-900{% endif %}">
+            {{ label }}
+          </a>
+        {% endfor %}
+        {% if is_admin %}
+          <a href="{{ url_for('courses.courses_page') }}"
+             class="rounded-lg px-3 py-1.5 text-sm font-medium {% if active_page == 'courses' %}bg-blue-50 text-blue-700{% else %}text-gray-600 hover:bg-gray-100{% endif %}">
+            Courses
+          </a>
+        {% endif %}
+      </nav>
+
+      <div class="flex items-center gap-2 shrink-0">
+        {% if current_user %}
+          <span class="hidden sm:inline-block rounded-md bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700">
+            {{ 'Admin' if current_user.is_admin else 'Teacher' }}
+          </span>
+          <a href="{{ url_for('auth.logout') }}" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
+            Logout
+          </a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 mx-auto w-full max-w-6xl px-4 py-5 pb-24 md:pb-8 space-y-5">
+    {% block page_header %}
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h1 class="text-lg sm:text-xl font-semibold text-gray-900">{% block page_heading %}{% endblock %}</h1>
+        {% set sub %}{% block page_subheading %}{% endblock %}{% endset %}
+        {% if sub.strip() %}
+          <p class="text-xs sm:text-sm text-gray-500 mt-0.5">{{ sub }}</p>
+        {% endif %}
+      </div>
+      {% block page_actions %}{% endblock %}
+    </div>
+    {% endblock %}
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="no-print space-y-2" role="region" aria-label="Notifications">
+          {% for category, msg in messages %}
+            <div class="flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-sm
+              {% if category == 'error' %}
+                border-rose-200 bg-rose-50 text-rose-800
+              {% else %}
+                border-emerald-200 bg-emerald-50 text-emerald-800
+              {% endif %}">
+              <span>{{ msg }}</span>
+              <button type="button" onclick="this.parentElement.remove()" aria-label="Dismiss" class="text-xs opacity-60 hover:opacity-100 cursor-pointer">✕</button>
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar (Phone-First) -->
+  <nav aria-label="Mobile navigation" class="no-print md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-gray-200 bg-white">
+    <div class="grid {% if is_admin %}grid-cols-5{% else %}grid-cols-4{% endif %} h-16">
+      {% for key, href, label, icon_path in nav_items %}
+      <a href="{{ href }}"
+         {% if active_page == key %}aria-current="page"{% endif %}
+         class="flex flex-col items-center justify-center gap-1 text-[11px] font-medium
+           {% if active_page == key %}text-blue-600{% else %}text-gray-500{% endif %}">
+        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="{{ icon_path }}"/>
+        </svg>
+        <span>{{ label }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </nav>
+
+  <div id="toast-container" class="no-print pointer-events-none fixed bottom-20 md:bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs"></div>
+
+  <script src="{{ url_for('static', filename='js/ui.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

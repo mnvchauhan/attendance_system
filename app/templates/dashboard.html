@@ -1,0 +1,333 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Main Dashboard' if current_user and current_user.is_admin else 'Teacher Dashboard' }} · {{ institute_settings.institute_name }}{% endblock %}
+{% block page_heading %}{{ 'Center Overview' if current_user and current_user.is_admin else 'Class Overview' }}{% endblock %}
+{% block page_subheading %}{% if current_user and current_user.is_teacher %}{{ current_user.assigned_class_label }} · {% else %}All Courses &amp; Timings · {% endif %}{{ today_iso }}{% endblock %}
+
+{% block head_extra %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+{% endblock %}
+
+{% block page_actions %}
+<div class="flex flex-wrap items-center gap-2">
+  {% if current_user and current_user.is_admin %}
+    <button type="button" data-open-dialog="logo-upload-dialog" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer">
+      Company Logo
+    </button>
+    <a href="{{ url_for('students.students_page') }}" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+      + Barcode
+    </a>
+  {% endif %}
+  <a href="{{ url_for('main.scanner') }}" class="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700">
+    Scan Attendance
+  </a>
+</div>
+{% endblock %}
+
+{% block content %}
+{% if today_holiday %}
+<div class="rounded-2xl border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-purple-900">
+  <strong>Holiday Today:</strong> {{ today_holiday.title }}
+</div>
+{% endif %}
+
+<!-- Top 5 Reference-Style Crisp White Stat Cards -->
+<section aria-label="Attendance summary" class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+  <div class="col-span-2 lg:col-span-1 rounded-2xl border border-slate-100 border-l-4 border-l-blue-600 bg-white p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      {{ 'Center Status' if current_user and current_user.is_admin else 'Class Status' }}
+    </p>
+    <div class="mt-2 flex items-center justify-between gap-2">
+      <span class="text-xl sm:text-2xl font-bold text-emerald-500">Active</span>
+      <span class="inline-flex h-6 w-11 items-center rounded-full bg-emerald-500 p-0.5" aria-hidden="true">
+        <span class="ml-auto h-5 w-5 rounded-full bg-white shadow-xs"></span>
+      </span>
+    </div>
+  </div>
+
+  <div class="rounded-2xl border border-slate-100 bg-white p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Students</p>
+    <p class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">{{ total_active_students }}</p>
+  </div>
+
+  <div class="rounded-2xl border border-slate-100 bg-white p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Present Today</p>
+    <p class="mt-2 text-2xl sm:text-3xl font-extrabold text-blue-600">{{ attended_today }}</p>
+  </div>
+
+  <div class="rounded-2xl border border-slate-100 bg-white p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Absent Today</p>
+    <p class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">{{ absent_count }}</p>
+  </div>
+
+  <div class="rounded-2xl border border-slate-100 bg-white p-4 sm:p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Not Scanned</p>
+    <p class="mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900">{{ unmarked_count }}</p>
+  </div>
+</section>
+
+<!-- Middle Row: Monthly Bar Trend + Daily Smooth Area Trend -->
+<section aria-label="Attendance trend charts" class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+  <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+    <div class="mb-4">
+      <h2 class="text-base font-bold text-slate-900">Attendance: Monthly Trend</h2>
+      <p class="text-xs text-slate-400 mt-0.5">
+        {{ 'Overall present students per month' if current_user and current_user.is_admin else 'Class present students per month' }}
+      </p>
+    </div>
+    <div class="relative h-56 sm:h-64">
+      <canvas id="monthly-trend-chart"></canvas>
+    </div>
+  </div>
+
+  <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+    <div class="flex items-start justify-between gap-3 mb-4">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">Attendance: Daily Trend</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Daily check-in count</p>
+      </div>
+      <label for="daily-range-select" class="visually-hidden">Daily trend range</label>
+      <select id="daily-range-select" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-500 focus:outline-none">
+        <option value="7" selected>Last 7 Days</option>
+        <option value="14">Last 14 Days</option>
+        <option value="30">Last 30 Days</option>
+      </select>
+    </div>
+    <div class="relative h-56 sm:h-64">
+      <canvas id="daily-trend-chart"></canvas>
+    </div>
+  </div>
+</section>
+
+<!-- Bottom Row: Students Present Today & Students Absent Today -->
+<section aria-label="Today's student attendance lists" class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+  <!-- Present Students -->
+  <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col">
+    <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">Present Students Today</h2>
+        <p class="text-xs text-slate-400">Checked in ({{ today_present_pct }}% of marked)</p>
+      </div>
+      <span class="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
+        {{ present_students_today|length }}
+      </span>
+    </div>
+
+    <ul class="divide-y divide-slate-100 max-h-80 overflow-y-auto mt-1">
+      {% for item in present_students_today %}
+      {% set s = item.student %}
+      <li class="py-2.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          {% if s.photo_filename %}
+            <img src="{{ url_for('static', filename='uploads/' + s.photo_filename) }}" alt="{{ s.full_name }}" class="h-9 w-9 rounded-full object-cover border border-slate-200 shrink-0">
+          {% else %}
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">{{ s.initials }}</span>
+          {% endif %}
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-slate-900 truncate">{{ s.full_name }}</p>
+            <p class="text-xs text-slate-500 truncate">{{ (s.job_role or s.course.name) }} · {{ s.batch.name }}</p>
+          </div>
+        </div>
+        <div class="text-right shrink-0">
+          <span class="inline-block rounded-md px-2 py-0.5 text-xs font-semibold
+            {% if item.status == 'Late' %}bg-amber-50 text-amber-700{% else %}bg-emerald-50 text-emerald-700{% endif %}">
+            {{ item.status }}
+          </span>
+          <p class="mt-0.5 text-[11px] text-slate-400">{{ item.check_in_time }}</p>
+        </div>
+      </li>
+      {% else %}
+      <li class="py-8 text-center text-sm text-slate-400">No students marked present today yet.</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <!-- Absent & Not Scanned Students -->
+  <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.04)] flex flex-col">
+    <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">Absent / Not Scanned Today</h2>
+        <p class="text-xs text-slate-400">Students missing today</p>
+      </div>
+      <span class="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-xs font-bold text-rose-700">
+        {{ absent_students_today|length }}
+      </span>
+    </div>
+
+    <ul class="divide-y divide-slate-100 max-h-80 overflow-y-auto mt-1">
+      {% for item in absent_students_today %}
+      {% set s = item.student %}
+      <li class="py-2.5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          {% if s.photo_filename %}
+            <img src="{{ url_for('static', filename='uploads/' + s.photo_filename) }}" alt="{{ s.full_name }}" class="h-9 w-9 rounded-full object-cover border border-slate-200 shrink-0">
+          {% else %}
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-600">{{ s.initials }}</span>
+          {% endif %}
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-slate-900 truncate">{{ s.full_name }}</p>
+            <p class="text-xs text-slate-500 truncate">{{ (s.job_role or s.course.name) }} · {{ s.batch.name }}</p>
+          </div>
+        </div>
+        <div class="text-right shrink-0">
+          <span class="inline-block rounded-md px-2 py-0.5 text-xs font-semibold
+            {% if item.status == 'Absent' %}bg-rose-50 text-rose-700
+            {% elif item.status == 'Leave' %}bg-blue-50 text-blue-700
+            {% else %}bg-slate-100 text-slate-600{% endif %}">
+            {{ item.status }}
+          </span>
+          <p class="mt-0.5 text-[11px] font-mono text-slate-400">{{ s.student_code }}</p>
+        </div>
+      </li>
+      {% else %}
+      <li class="py-8 text-center text-sm text-emerald-600 font-medium">Everyone is present today!</li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+
+{% if current_user and current_user.is_admin %}
+<!-- Company Logo & Name Quick Modal -->
+<dialog id="logo-upload-dialog" class="modal-dialog" closedby="any" aria-labelledby="logo-modal-title">
+  <form method="POST" action="{{ url_for('main.update_settings') }}" enctype="multipart/form-data" class="p-6 space-y-4">
+    <input type="hidden" name="next" value="{{ url_for('main.dashboard') }}">
+    <div class="flex items-center justify-between border-b border-gray-200 pb-3">
+      <h1 id="logo-modal-title" class="text-base font-semibold text-gray-900">Company Logo &amp; Name</h1>
+      <button type="button" data-close-dialog aria-label="Close" class="p-1 text-gray-500 cursor-pointer">✕</button>
+    </div>
+
+    {% if institute_settings.logo_filename %}
+    <div class="flex items-center gap-3 rounded-lg border border-gray-200 p-3 bg-gray-50">
+      <img src="{{ url_for('static', filename='uploads/' + institute_settings.logo_filename) }}" alt="Current logo" class="h-12 w-12 rounded object-contain bg-white border border-gray-200">
+      <label class="inline-flex items-center gap-2 text-xs text-rose-600 cursor-pointer">
+        <input type="checkbox" name="remove_logo" value="1">
+        <span>Remove current logo</span>
+      </label>
+    </div>
+    {% endif %}
+
+    <div>
+      <label for="dash-inst-name" class="block text-xs font-medium text-gray-700 mb-1">Company / Institute Name</label>
+      <input id="dash-inst-name" name="institute_name" type="text" required value="{{ institute_settings.institute_name }}" class="w-full min-h-[44px] rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm">
+    </div>
+    <div>
+      <label for="dash-logo-file" class="block text-xs font-medium text-gray-700 mb-1">Upload Company Logo (PNG / JPG)</label>
+      <input id="dash-logo-file" name="logo" type="file" accept="image/*" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+    </div>
+    <div class="flex justify-end gap-2 pt-2">
+      <button type="button" data-close-dialog class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium cursor-pointer">Cancel</button>
+      <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white cursor-pointer">Save</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  if (!window.Chart) return;
+  const trends = {{ trends | tojson }};
+
+  // Monthly Rounded Blue Bar Chart
+  const mCanvas = document.getElementById("monthly-trend-chart");
+  if (mCanvas) {
+    new Chart(mCanvas, {
+      type: "bar",
+      data: {
+        labels: trends.monthly.labels,
+        datasets: [{
+          label: "Present",
+          data: trends.monthly.values,
+          backgroundColor: "#3b82f6",
+          hoverBackgroundColor: "#2563eb",
+          borderRadius: 6,
+          borderSkipped: false,
+          maxBarThickness: 28
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { backgroundColor: "#0f172a", padding: 10, cornerRadius: 8 }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: "#94a3b8", font: { size: 11 }, maxRotation: 35, minRotation: 20 }
+          },
+          y: {
+            beginAtZero: true,
+            border: { display: false },
+            grid: { color: "#f1f5f9" },
+            ticks: { precision: 0, color: "#94a3b8", font: { size: 11 } }
+          }
+        }
+      }
+    });
+  }
+
+  // Daily Smooth Spline + Gradient Area Chart
+  const dCanvas = document.getElementById("daily-trend-chart");
+  const rangeSelect = document.getElementById("daily-range-select");
+  if (dCanvas) {
+    const ctx = dCanvas.getContext("2d");
+    const grad = ctx.createLinearGradient(0, 0, 0, 240);
+    grad.addColorStop(0, "rgba(59, 130, 246, 0.22)");
+    grad.addColorStop(1, "rgba(59, 130, 246, 0.0)");
+
+    const initial = trends.daily["7"];
+    const dailyChart = new Chart(dCanvas, {
+      type: "line",
+      data: {
+        labels: initial.labels,
+        datasets: [{
+          label: "Present",
+          data: initial.values,
+          borderColor: "#3b82f6",
+          backgroundColor: grad,
+          borderWidth: 2.5,
+          tension: 0.42,
+          fill: true,
+          pointBackgroundColor: "#ffffff",
+          pointBorderColor: "#3b82f6",
+          pointBorderWidth: 2,
+          pointRadius: 3.5,
+          pointHoverRadius: 5
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { backgroundColor: "#0f172a", padding: 10, cornerRadius: 8 }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: "#94a3b8", font: { size: 11 }, maxTicksLimit: 8 }
+          },
+          y: {
+            beginAtZero: true,
+            border: { display: false },
+            grid: { color: "#f1f5f9" },
+            ticks: { precision: 0, color: "#94a3b8", font: { size: 11 } }
+          }
+        }
+      }
+    });
+
+    if (rangeSelect) {
+      rangeSelect.addEventListener("change", () => {
+        const chosen = trends.daily[rangeSelect.value] || trends.daily["7"];
+        dailyChart.data.labels = chosen.labels;
+        dailyChart.data.datasets[0].data = chosen.values;
+        dailyChart.update();
+      });
+    }
+  }
+});
+</script>
+{% endblock %}

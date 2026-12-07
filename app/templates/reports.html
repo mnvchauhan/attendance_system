@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Reports · {{ institute_settings.institute_name }}{% endblock %}
+{% block page_heading %}Reports &amp; Exports{% endblock %}
+{% block page_subheading %}Monthly attendance sheet, Excel/CSV exports{% if current_user and current_user.is_admin %}, settings, and backups{% endif %}{% endblock %}
+
+{% block page_actions %}
+<div class="flex flex-wrap items-center gap-2">
+  <a href="{{ url_for('main.export_csv', course_id=selected_course_id, batch_id=selected_batch_id, start_date=start_date, end_date=end_date) }}"
+     class="rounded-lg border border-gray-300 bg-white px-3.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
+    Export CSV
+  </a>
+  <a href="{{ url_for('main.export_excel', course_id=selected_course_id, batch_id=selected_batch_id, start_date=start_date, end_date=end_date) }}"
+     class="rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700">
+    Export Excel (.xlsx)
+  </a>
+</div>
+{% endblock %}
+
+{% block content %}
+<!-- Matrix Report -->
+<section class="rounded-xl border border-gray-200 bg-white overflow-hidden">
+  <div class="border-b border-gray-200 p-4 flex flex-wrap items-center justify-between gap-3">
+    <search>
+      <form method="GET" action="{{ url_for('main.reports_settings') }}" class="flex flex-wrap items-center gap-2.5">
+        <select name="course_id" aria-label="Course" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+          <option value="">All Courses</option>
+          {% for c in courses %}<option value="{{ c.id }}" {% if selected_course_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+        </select>
+        <select name="batch_id" aria-label="Batch" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+          <option value="">All Batches</option>
+          {% for b in batches %}<option value="{{ b.id }}" {% if selected_batch_id == b.id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+        </select>
+        <input name="start_date" type="date" aria-label="Start date" value="{{ start_date }}" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+        <input name="end_date" type="date" aria-label="End date" value="{{ end_date }}" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+        <button type="submit" class="rounded-lg border border-gray-300 bg-gray-50 px-3.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 cursor-pointer">Apply</button>
+      </form>
+    </search>
+    <p class="text-xs text-gray-500">P=Present · L=Late · A=Absent · LV=Leave · H=Holiday</p>
+  </div>
+
+  <div tabindex="0" role="region" aria-labelledby="matrix-caption" class="table-wrapper max-h-[60vh]">
+    <table class="text-xs text-left">
+      <caption id="matrix-caption" class="visually-hidden">Attendance Matrix</caption>
+      <thead>
+        <tr class="border-b border-gray-200 bg-gray-50 text-gray-600">
+          <th class="py-2.5 px-3 font-semibold sticky left-0 z-10 bg-gray-50 min-w-[10rem]">Student</th>
+          {% for d in matrix.dates %}
+            <th class="py-2.5 px-2 text-center font-medium whitespace-nowrap">{{ d.strftime('%d %b') }}</th>
+          {% endfor %}
+          <th class="py-2.5 px-2 text-center font-semibold">P</th>
+          <th class="py-2.5 px-2 text-center font-semibold">L</th>
+          <th class="py-2.5 px-2 text-center font-semibold">A</th>
+          <th class="py-2.5 px-2 text-center font-semibold">LV</th>
+          <th class="py-2.5 px-3 text-center font-semibold">%</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-gray-100">
+        {% for row in matrix.rows %}
+        <tr class="hover:bg-gray-50">
+          <th class="py-2 px-3 font-medium text-gray-900 sticky left-0 bg-white border-r border-gray-100 whitespace-nowrap">
+            {{ row.student.full_name }}
+            <span class="block text-[10px] font-mono text-gray-400">{{ row.student.student_code }}</span>
+          </th>
+          {% for cell in row.cells %}
+            <td class="py-2 px-1.5 text-center" title="{{ cell.title }}">
+              <span class="inline-flex w-6 h-5 items-center justify-center rounded font-medium
+                {% if cell.code == 'P' %}bg-emerald-50 text-emerald-700
+                {% elif cell.code == 'L' %}bg-amber-50 text-amber-700
+                {% elif cell.code == 'A' %}bg-rose-50 text-rose-700
+                {% elif cell.code == 'LV' %}bg-blue-50 text-blue-700
+                {% elif cell.code == 'H' %}bg-purple-50 text-purple-700
+                {% else %}text-gray-300{% endif %}">
+                {{ cell.code }}
+              </span>
+            </td>
+          {% endfor %}
+          <td class="py-2 px-2 text-center">{{ row.stats.present }}</td>
+          <td class="py-2 px-2 text-center">{{ row.stats.late }}</td>
+          <td class="py-2 px-2 text-center">{{ row.stats.absent }}</td>
+          <td class="py-2 px-2 text-center">{{ row.stats.leave }}</td>
+          <td class="py-2 px-3 text-center font-semibold">
+            {% if row.stats.has_records %}
+              <span class="{% if row.stats.percentage < institute_settings.low_attendance_threshold %}text-rose-600{% else %}text-emerald-700{% endif %}">
+                {{ row.stats.percentage }}%
+              </span>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="{{ matrix.dates|length + 6 }}" class="py-8 text-center text-sm text-gray-500">No data found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if current_user and current_user.is_admin %}
+<section id="settings-panel" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+  <div class="lg:col-span-5 space-y-5">
+    <div class="rounded-xl border border-gray-200 bg-white p-5 space-y-3">
+      <h2 class="text-base font-semibold text-gray-900">Company Logo &amp; Settings</h2>
+      <form method="POST" action="{{ url_for('main.update_settings') }}" enctype="multipart/form-data" class="space-y-3">
+        <div>
+          <label for="set-name" class="block text-xs font-medium mb-1">Company / Institute Name</label>
+          <input id="set-name" name="institute_name" type="text" required value="{{ institute_settings.institute_name }}" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label for="set-logo" class="block text-xs font-medium mb-1">Company Logo (for Login &amp; ID Cards)</label>
+          <input id="set-logo" name="logo" type="file" accept="image/*" class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-xs">
+        </div>
+        <div>
+          <label for="set-tag" class="block text-xs font-medium mb-1">Tagline</label>
+          <input id="set-tag" name="institute_tagline" type="text" value="{{ institute_settings.institute_tagline }}" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="set-thresh" class="block text-xs font-medium mb-1">Alert Below (%)</label>
+            <input id="set-thresh" name="low_attendance_threshold" type="number" min="10" max="100" value="{{ institute_settings.low_attendance_threshold }}" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label for="set-cool" class="block text-xs font-medium mb-1">Cooldown (sec)</label>
+            <input id="set-cool" name="duplicate_cooldown_seconds" type="number" min="5" max="600" value="{{ institute_settings.duplicate_cooldown_seconds }}" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+          </div>
+        </div>
+        <button type="submit" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">Save Settings</button>
+      </form>
+    </div>
+
+    <div class="rounded-xl border border-gray-200 bg-white p-5 space-y-3">
+      <h2 class="text-base font-semibold text-gray-900">Database Backup</h2>
+      <div class="flex flex-wrap gap-2">
+        <a href="{{ url_for('api.backup_database', format='sqlite') }}" class="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700">Download SQLite (.db)</a>
+        <a href="{{ url_for('api.backup_database', format='json') }}" class="rounded-lg border border-gray-300 px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50">Download JSON</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="lg:col-span-7 rounded-xl border border-gray-200 bg-white overflow-hidden">
+    <div class="border-b border-gray-200 px-5 py-3.5">
+      <h2 class="text-base font-semibold text-gray-900">Activity Logs</h2>
+    </div>
+    <div tabindex="0" role="region" aria-label="Activity logs" class="table-wrapper max-h-[26rem]">
+      <table class="text-left text-xs">
+        <thead>
+          <tr class="border-b border-gray-200 bg-gray-50 text-gray-500">
+            <th class="py-2.5 px-3 font-medium">Time</th>
+            <th class="py-2.5 px-3 font-medium">Actor</th>
+            <th class="py-2.5 px-3 font-medium">Details</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          {% for log in activity_logs %}
+          <tr>
+            <td class="py-2 px-3 font-mono text-gray-400 whitespace-nowrap">{{ log.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+            <td class="py-2 px-3 font-medium text-gray-700 whitespace-nowrap">{{ log.actor }}</td>
+            <td class="py-2 px-3 text-gray-700">{{ log.details }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" class="py-6 text-center text-gray-500">No logs yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

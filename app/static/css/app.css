@@ -1,0 +1,145 @@
+:root {
+  color-scheme: light;
+  accent-color: #2563eb;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+  background-color: #f9fafb;
+  color: #111827;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Native Modal Dialogs */
+dialog.modal-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.75rem;
+  background-color: #ffffff;
+  color: #111827;
+  max-width: min(92vw, 34rem);
+  width: 100%;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+}
+
+dialog.modal-dialog.modal-lg {
+  max-width: min(94vw, 44rem);
+}
+
+dialog.modal-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.modal-dialog::backdrop {
+  background-color: rgba(17, 24, 39, 0.4);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Clean table container */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+}
+
+.table-wrapper table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.table-wrapper thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+/* Post-interaction form validation */
+:is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) {
+  border-color: #dc2626 !important;
+}
+
+/* Scanner flash animations */
+@keyframes flash-green {
+  0% { background-color: #dcfce7; }
+  100% { background-color: #f0fdf4; }
+}
+@keyframes flash-yellow {
+  0% { background-color: #fef9c3; }
+  100% { background-color: #fefce8; }
+}
+@keyframes flash-red {
+  0% { background-color: #fee2e2; }
+  100% { background-color: #fef2f2; }
+}
+
+.scanner-flash-present {
+  animation: flash-green 0.6s ease-out forwards;
+  border-color: #22c55e !important;
+}
+.scanner-flash-late {
+  animation: flash-yellow 0.6s ease-out forwards;
+  border-color: #eab308 !important;
+}
+.scanner-flash-error {
+  animation: flash-red 0.6s ease-out forwards;
+  border-color: #ef4444 !important;
+}
+
+/* CR80 ID Card Print Grid */
+.id-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(85.6mm, 85.6mm));
+  gap: 8mm;
+  justify-content: center;
+}
+
+.cr80-card {
+  width: 85.6mm;
+  height: 53.98mm;
+  box-sizing: border-box;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+  html, body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  .no-print,
+  header.app-topbar {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+  }
+  .id-card-grid {
+    grid-template-columns: repeat(2, 85.6mm);
+    gap: 6mm;
+    justify-content: center;
+  }
+  .cr80-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

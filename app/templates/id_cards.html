@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Printable ID Cards · {{ institute_settings.institute_name }}{% endblock %}
+{% block page_heading %}Printable ID Cards{% endblock %}
+{% block page_subheading %}CR80 A4 print layout with Code128 barcodes{% endblock %}
+
+{% block head_extra %}
+<script src="{{ url_for('static', filename='vendor/JsBarcode.all.min.js') }}"></script>
+{% endblock %}
+
+{% block page_actions %}
+<div class="flex items-center gap-2">
+  <a href="{{ url_for('students.students_page') }}" class="rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50">← Back</a>
+  <button type="button" onclick="window.print()" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">
+    Print / Save PDF ({{ students|length }})
+  </button>
+</div>
+{% endblock %}
+
+{% block content %}
+<section class="no-print rounded-xl border border-gray-200 bg-white p-4">
+  <form method="GET" action="{{ url_for('students.id_cards_page') }}" class="flex flex-wrap items-center gap-3">
+    <select id="card-course" name="course_id" aria-label="Course" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+      <option value="">All Courses</option>
+      {% for c in courses %}<option value="{{ c.id }}" {% if selected_course_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+    </select>
+    <select id="card-batch" name="batch_id" aria-label="Batch" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm">
+      <option value="">All Batches</option>
+      {% for b in batches %}<option value="{{ b.id }}" {% if selected_batch_id == b.id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+    </select>
+    <button type="submit" class="rounded-lg border border-gray-300 bg-gray-50 px-3.5 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 cursor-pointer">Apply</button>
+  </form>
+</section>
+
+<section class="id-card-grid py-2">
+  {% for s in students %}
+  <article class="cr80-card rounded-lg border border-gray-300 bg-white text-gray-900 overflow-hidden flex flex-col justify-between">
+    <div class="border-b border-gray-200 bg-gray-50 px-3 py-1.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 min-w-0">
+        {% if institute_settings.logo_filename %}
+          <img src="{{ url_for('static', filename='uploads/' + institute_settings.logo_filename) }}" alt="" class="h-4 w-4 rounded object-contain shrink-0">
+        {% endif %}
+        <p class="text-[10px] font-bold uppercase tracking-wide text-gray-800 truncate">{{ institute_settings.institute_name }}</p>
+      </div>
+      <span class="rounded bg-blue-600 px-1.5 py-0.5 text-[8px] font-semibold text-white shrink-0">{{ s.course.code }}</span>
+    </div>
+
+    <div class="px-3 py-2 flex items-center gap-2.5 flex-1">
+      {% if s.photo_filename %}
+        <img src="{{ url_for('static', filename='uploads/' + s.photo_filename) }}" alt="{{ s.full_name }}" class="h-14 w-12 rounded object-cover border border-gray-200 shrink-0">
+      {% else %}
+        <div class="flex h-14 w-12 shrink-0 items-center justify-center rounded bg-blue-50 border border-blue-200 text-sm font-bold text-blue-700">
+          {{ s.initials }}
+        </div>
+      {% endif %}
+
+      <div class="min-w-0 flex-1 space-y-0.5">
+        <p class="text-xs font-bold text-gray-900 truncate">{{ s.full_name }}</p>
+        <p class="text-[10px] font-medium text-blue-700 truncate">{{ s.course.name }}</p>
+        <p class="text-[9px] text-gray-600 truncate">{{ s.batch.name }}</p>
+        <p class="text-[9px] font-mono text-gray-500 truncate">{{ s.roll_number }}</p>
+      </div>
+    </div>
+
+    <div class="border-t border-gray-200 bg-white px-2 py-1 flex items-center justify-center">
+      <svg class="jsbarcode-svg max-w-full" data-code="{{ s.student_code }}"></svg>
+    </div>
+  </article>
+  {% else %}
+  <p class="text-sm text-gray-500">No active students selected.</p>
+  {% endfor %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  if (!window.JsBarcode) return;
+  document.querySelectorAll(".jsbarcode-svg").forEach((svg) => {
+    const code = svg.getAttribute("data-code");
+    JsBarcode(svg, code, {
+      format: "CODE128",
+      lineColor: "#111827",
+      background: "#ffffff",
+      width: 1.45,
+      height: 26,
+      margin: 0,
+      displayValue: true,
+      fontSize: 9,
+      fontOptions: "bold",
+      textMargin: 1
+    });
+  });
+});
+</script>
+{% endblock %}

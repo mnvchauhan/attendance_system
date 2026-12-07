@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Scan · {{ institute_settings.institute_name }}{% endblock %}
+{% block page_heading %}Scanner{% endblock %}
+{% block page_subheading %}{% if current_user and current_user.is_teacher %}{{ current_user.assigned_class_label }}{% else %}Scan student barcode{% endif %}{% endblock %}
+
+{% block head_extra %}
+<script src="{{ url_for('static', filename='vendor/html5-qrcode.min.js') }}"></script>
+{% endblock %}
+
+{% block page_actions %}
+<span id="session-scan-counter" class="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700">
+  Scanned: 0
+</span>
+{% endblock %}
+
+{% block content %}
+<!-- Pure Clean Scanner Only -->
+<section class="rounded-2xl border border-gray-200 bg-white p-4 sm:p-6 space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
+    <select id="kiosk-batch-select" aria-label="Timing" class="min-h-[36px] rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-gray-700">
+      {% if current_user and current_user.is_admin %}
+        <option value="">All Timings</option>
+      {% endif %}
+      {% for b in batches %}
+        <option value="{{ b.id }}" {% if request.args.get('batch_id', type=int) == b.id %}selected{% endif %}>
+          {{ b.name }} ({{ b.formatted_timing() }})
+        </option>
+      {% endfor %}
+    </select>
+
+    <div class="flex items-center gap-3">
+      <label class="inline-flex items-center gap-1.5 cursor-pointer">
+        <input id="strict-timing-toggle" type="checkbox" checked class="h-4 w-4 rounded">
+        <span>Strict Timing</span>
+      </label>
+      <label class="inline-flex items-center gap-1.5 cursor-pointer">
+        <input id="mute-audio-toggle" type="checkbox" class="h-4 w-4 rounded">
+        <span>Mute</span>
+      </label>
+    </div>
+  </div>
+
+  <!-- Camera Scanner -->
+  <div class="space-y-3">
+    <div class="flex flex-wrap items-center gap-2">
+      <button id="start-camera-btn" type="button" class="flex-1 min-h-[48px] rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 cursor-pointer">
+        Open Camera to Scan
+      </button>
+      <button id="stop-camera-btn" type="button" class="hidden flex-1 min-h-[48px] rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-700 cursor-pointer">
+        Stop Camera
+      </button>
+      <select id="camera-device-select" aria-label="Select camera" class="min-h-[48px] rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs max-w-[10rem]">
+        <option value="">Back Camera</option>
+      </select>
+    </div>
+    <p id="camera-status-text" class="text-xs text-gray-500 text-center">Ready to scan</p>
+    <div id="camera-reader" class="hidden overflow-hidden rounded-xl border border-gray-200 bg-gray-50 min-h-[240px]"></div>
+  </div>
+
+  <!-- USB / Barcode Input -->
+  <form id="usb-scan-form" class="flex gap-2">
+    <label for="barcode-input" class="visually-hidden">Student Barcode ID</label>
+    <input id="barcode-input" name="barcode" type="text" autofocus autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"
+           placeholder="Scan barcode..."
+           class="flex-1 min-h-[46px] rounded-xl border border-gray-300 bg-white px-3.5 py-2 text-base sm:text-sm font-mono uppercase focus:border-blue-600 focus:outline-none">
+    <button type="submit" class="min-h-[46px] rounded-xl border border-gray-300 bg-gray-50 px-5 py-2 text-sm font-medium text-gray-800 hover:bg-gray-100 cursor-pointer">
+      Scan
+    </button>
+  </form>
+
+  <!-- Normal Scanner Status -->
+  <div id="scan-feedback-card" role="status" aria-live="polite" class="rounded-xl border border-gray-200 bg-gray-50 p-4 transition-colors">
+    <p class="text-sm text-gray-500 text-center">Ready to scan next student</p>
+  </div>
+</section>
+
+<!-- 1-Second Profile Popup (Photo + Name + Job Role, auto-hides after 1 sec) -->
+<div id="scan-profile-popup" class="pointer-events-none fixed inset-x-4 top-20 sm:inset-x-auto sm:right-6 sm:w-80 z-50 hidden">
+  <div id="scan-profile-box" class="rounded-2xl border-2 bg-white p-4 shadow-xl flex items-center gap-3.5">
+    <div id="scan-profile-avatar" class="shrink-0"></div>
+    <div class="min-w-0 flex-1">
+      <span id="scan-profile-badge" class="inline-block rounded px-2 py-0.5 text-[11px] font-bold mb-0.5"></span>
+      <p id="scan-profile-name" class="text-base font-bold text-gray-900 truncate"></p>
+      <p id="scan-profile-role" class="text-xs font-medium text-gray-600 truncate"></p>
+      <p id="scan-profile-note" class="text-[11px] text-gray-500 truncate mt-0.5"></p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/scanner.js') }}"></script>
+<script>
+  const startBtn = document.getElementById("start-camera-btn");
+  const stopBtn = document.getElementById("stop-camera-btn");
+  const readerBox = document.getElementById("camera-reader");
+  if (startBtn && readerBox) {
+    startBtn.addEventListener("click", () => readerBox.classList.remove("hidden"));
+  }
+  if (stopBtn && readerBox) {
+    stopBtn.addEventListener("click", () => readerBox.classList.add("hidden"));
+  }
+</script>
+{% endblock %}
