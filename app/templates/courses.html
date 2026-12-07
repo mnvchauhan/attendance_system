@@ -19,6 +19,40 @@
 {% endblock %}
 
 {% block content %}
+<!-- Inline Quick Add Course -->
+<section class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5 space-y-3">
+  <div class="flex items-center justify-between gap-2">
+    <h2 class="text-sm font-semibold text-gray-900">Add New Course</h2>
+    {% if all_active_courses %}
+      <button type="button" data-open-dialog="add-batch-dialog" class="text-xs font-medium text-blue-600 hover:underline cursor-pointer">
+        + Add Batch Timing
+      </button>
+    {% endif %}
+  </div>
+  <form method="POST" action="{{ url_for('courses.create_course') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+    <div class="lg:col-span-5">
+      <label for="qc-name" class="block text-xs font-medium text-gray-600 mb-1">Course Name *</label>
+      <input id="qc-name" name="name" type="text" required placeholder="e.g. Fashion Design & Tailoring"
+             class="w-full min-h-[42px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm">
+    </div>
+    <div class="lg:col-span-3">
+      <label for="qc-code" class="block text-xs font-medium text-gray-600 mb-1">Course Code *</label>
+      <input id="qc-code" name="code" type="text" required placeholder="e.g. FDT101"
+             class="w-full min-h-[42px] rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono uppercase text-base sm:text-sm">
+    </div>
+    <div class="lg:col-span-2">
+      <label for="qc-weeks" class="block text-xs font-medium text-gray-600 mb-1">Duration (Weeks)</label>
+      <input id="qc-weeks" name="duration_weeks" type="number" min="1" value="12"
+             class="w-full min-h-[42px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm">
+    </div>
+    <div class="lg:col-span-2">
+      <button type="submit" class="w-full min-h-[42px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 cursor-pointer">
+        + Add Course
+      </button>
+    </div>
+  </form>
+</section>
+
 <section class="space-y-5">
   {% for course in courses %}
   <article class="rounded-xl border border-gray-200 bg-white p-5 {% if course.is_archived %}opacity-70{% endif %}">
@@ -68,7 +102,12 @@
     </div>
   </article>
   {% else %}
-  <div class="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">No courses found.</div>
+  <div class="rounded-xl border border-gray-200 bg-white p-8 text-center space-y-3">
+    <p class="text-sm text-gray-500">No courses added yet. Add your first course above, then add Morning/Evening batch timings.</p>
+    <button type="button" data-open-dialog="add-course-dialog" class="inline-flex items-center rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">
+      + Add First Course
+    </button>
+  </div>
   {% endfor %}
 </section>
 
