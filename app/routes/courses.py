@@ -1,8 +1,9 @@
 from datetime import datetime
 from flask import Blueprint, flash, redirect, render_template, request, url_for
+from sqlalchemy.orm import selectinload
 
 from app.auth import admin_required
-from app.models import Batch, Course, db
+from app.models import Batch, Course, Student, db
 from app.utils import log_activity
 
 courses_bp = Blueprint("courses", __name__)
@@ -16,17 +17,24 @@ def _parse_time(val: str):
 @admin_required
 def courses_page():
     show_archived = request.args.get("show_archived") == "1"
-    course_q = db.session.query(Course)
+    course_q = db.session.query(Course).options(selectinload(Course.batches))
     if not show_archived:
         course_q = course_q.filter_by(is_archived=False)
     courses = course_q.order_by(Course.is_archived.asc(), Course.name.asc()).all()
 
     all_active_courses = db.session.query(Course).filter_by(is_archived=False).order_by(Course.name).all()
+    batch_student_counts = dict(
+        db.session.query(Student.batch_id, db.func.count(Student.id))
+        .filter(Student.is_active == True)
+        .group_by(Student.batch_id)
+        .all()
+    )
     return render_template(
         "courses.html",
         active_page="courses",
         courses=courses,
         all_active_courses=all_active_courses,
+        batch_student_counts=batch_student_counts,
         show_archived=show_archived,
     )
 

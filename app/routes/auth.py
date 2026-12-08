@@ -1,4 +1,5 @@
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
+from sqlalchemy.orm import joinedload
 
 from app.auth import admin_required, get_current_user
 from app.models import Batch, Course, Student, User, db
@@ -58,6 +59,10 @@ def logout():
 def teachers_page():
     teachers = (
         db.session.query(User)
+        .options(
+            joinedload(User.assigned_course),
+            joinedload(User.assigned_batch).joinedload(Batch.course),
+        )
         .filter_by(role="teacher")
         .order_by(User.created_at.desc())
         .all()
@@ -65,6 +70,7 @@ def teachers_page():
     courses = db.session.query(Course).filter_by(is_archived=False).order_by(Course.name.asc()).all()
     batches = (
         db.session.query(Batch)
+        .options(joinedload(Batch.course))
         .join(Course)
         .filter(Batch.is_archived == False, Course.is_archived == False)
         .order_by(Batch.start_time.asc(), Course.name.asc())

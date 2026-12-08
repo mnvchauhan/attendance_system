@@ -86,7 +86,7 @@
               {{ batch.name }}
               {% if batch.is_archived %}<span class="text-xs text-gray-400">(Archived)</span>{% endif %}
             </p>
-            <p class="text-xs text-gray-500">{{ batch.formatted_timing() }} · {{ batch.class_days }} · {{ batch.grace_minutes }}m grace · {{ batch.students|selectattr('is_active')|list|length }} students</p>
+            <p class="text-xs text-gray-500">{{ batch.formatted_timing() }} · {{ batch.class_days }} · {{ batch.grace_minutes }}m grace · {{ batch_student_counts.get(batch.id, 0) }} students</p>
           </div>
           <div class="flex items-center gap-3 text-xs">
             <button type="button" data-edit-batch="{{ batch.to_dict() | tojson }}" class="font-medium text-blue-600 hover:underline cursor-pointer">Edit</button>

@@ -74,6 +74,12 @@
 
   <main class="flex-1 mx-auto w-full max-w-6xl px-4 py-5 pb-24 md:pb-8 space-y-5">
     {% block page_header %}
+    {% if is_ephemeral_vercel_db and is_admin %}
+    <div class="no-print rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 space-y-1">
+      <p class="font-semibold">Temporary Vercel Storage Active (Data Will Reset!)</p>
+      <p>Vercel serverless does not save SQLite files across requests. Add a free PostgreSQL <code class="font-mono bg-amber-100 px-1 rounded">DATABASE_URL</code> (Neon / Supabase / Vercel Postgres) in Vercel → Settings → Environment Variables and redeploy so Courses, Trainers, Students &amp; Attendance save permanently.</p>
+    </div>
+    {% endif %}
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
         <h1 class="text-lg sm:text-xl font-semibold text-gray-900">{% block page_heading %}{% endblock %}</h1>

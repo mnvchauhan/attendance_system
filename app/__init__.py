@@ -1,11 +1,35 @@
 import os
 from dotenv import load_dotenv
-from flask import Flask, Response, send_from_directory
+from flask import Flask, Response, request, send_from_directory
 from sqlalchemy.exc import IntegrityError
 
 from app.models import MediaAsset, db
 
 load_dotenv()
+
+_INITIALIZED_URIS: set[str] = set()
+
+
+def _resolve_database_url(instance_path: str) -> str:
+    """Resolve persistent DB URI from Vercel/Postgres/custom env vars, falling back to local SQLite."""
+    candidates = [
+        os.environ.get("DATABASE_URL"),
+        os.environ.get("POSTGRES_URL"),
+        os.environ.get("POSTGRES_PRISMA_URL"),
+        os.environ.get("POSTGRES_URL_NON_POOLING"),
+        os.environ.get("DATABASE_URL_UNPOOLED"),
+        os.environ.get("NEON_DATABASE_URL"),
+    ]
+    for raw in candidates:
+        url = (raw or "").strip()
+        if not url or url.startswith("prisma+postgres://"):
+            continue
+        if url.startswith("postgres://"):
+            url = url.replace("postgres://", "postgresql://", 1)
+        return url
+
+    sqlite_path = os.path.join(instance_path, "attendance.db")
+    return f"sqlite:///{sqlite_path}"
 
 
 def create_app(test_config=None):
@@ -22,20 +46,18 @@ def create_app(test_config=None):
     upload_folder = "/tmp/uploads" if is_vercel else os.path.join(app.root_path, "static", "uploads")
     os.makedirs(upload_folder, exist_ok=True)
 
-    database_url = (
-        os.environ.get("DATABASE_URL")
-        or os.environ.get("POSTGRES_URL")
-        or os.environ.get("POSTGRES_PRISMA_URL")
-        or ""
-    ).strip()
-    if database_url.startswith("postgres://"):
-        database_url = database_url.replace("postgres://", "postgresql://", 1)
-    if not database_url:
-        sqlite_path = os.path.join(app.instance_path, "attendance.db")
-        database_url = f"sqlite:///{sqlite_path}"
+    database_url = _resolve_database_url(app.instance_path)
 
     engine_options = {}
-    if not database_url.startswith("sqlite"):
+    if database_url.startswith("postgresql"):
+        engine_options = {
+            "pool_pre_ping": True,
+            "pool_recycle": 180,
+            "pool_size": 2,
+            "max_overflow": 2,
+            "connect_args": {"connect_timeout": 8},
+        }
+    elif not database_url.startswith("sqlite"):
         engine_options = {"pool_pre_ping": True, "pool_recycle": 300}
 
     app.config.from_mapping(
@@ -45,11 +67,17 @@ def create_app(test_config=None):
         SQLALCHEMY_ENGINE_OPTIONS=engine_options,
         UPLOAD_FOLDER=upload_folder,
         MAX_CONTENT_LENGTH=5 * 1024 * 1024,  # 5 MB max upload
+        SEND_FILE_MAX_AGE_DEFAULT=31536000,
         AUTO_SEED=True,
+        IS_VERCEL=is_vercel,
+        IS_EPHEMERAL_VERCEL_DB=bool(is_vercel and database_url.startswith("sqlite")),
     )
 
     if test_config:
         app.config.update(test_config)
+        app.config["IS_EPHEMERAL_VERCEL_DB"] = bool(
+            is_vercel and str(app.config.get("SQLALCHEMY_DATABASE_URI", "")).startswith("sqlite")
+        )
 
     db.init_app(app)
 
@@ -64,6 +92,16 @@ def create_app(test_config=None):
     app.register_blueprint(courses_bp)
     app.register_blueprint(students_bp)
     app.register_blueprint(api_bp, url_prefix="/api")
+
+    @app.after_request
+    def add_cache_headers(response):
+        path = request.path
+        if response.status_code < 400:
+            if path.startswith(("/static/vendor/", "/static/css/", "/static/js/")) or path == "/static/uploads/wcsc_logo.jpg":
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            elif path.startswith("/static/uploads/"):
+                response.headers.setdefault("Cache-Control", "public, max-age=86400")
+        return response
 
     @app.route("/static/uploads/<path:filename>")
     def serve_uploaded_file(filename):
@@ -85,49 +123,58 @@ def create_app(test_config=None):
     @app.context_processor
     def inject_globals():
         from app.auth import get_current_user
-        from app.utils import get_settings, today_local
+        from app.utils import get_settings_snapshot, today_local
 
-        settings = get_settings()
         return {
-            "institute_settings": settings,
+            "institute_settings": get_settings_snapshot(),
             "today_iso": today_local().isoformat(),
             "current_user": get_current_user(),
+            "is_ephemeral_vercel_db": bool(app.config.get("IS_EPHEMERAL_VERCEL_DB")),
         }
 
-    with app.app_context():
-        db.create_all()
-        inspector = db.inspect(db.engine)
-        if "students" in inspector.get_table_names():
-            cols = {c["name"] for c in inspector.get_columns("students")}
-            if "created_by_id" not in cols:
-                db.session.execute(db.text("ALTER TABLE students ADD COLUMN created_by_id INTEGER"))
-                db.session.commit()
-            if "job_role" not in cols:
-                db.session.execute(db.text("ALTER TABLE students ADD COLUMN job_role VARCHAR(120) DEFAULT ''"))
-                db.session.commit()
+    active_uri = app.config["SQLALCHEMY_DATABASE_URI"]
+    should_init = app.config.get("TESTING", False) or active_uri not in _INITIALIZED_URIS
+    if should_init:
+        with app.app_context():
+            inspector = db.inspect(db.engine)
+            existing_tables = set(inspector.get_table_names())
+            fresh_schema = "courses" not in existing_tables
+            db.create_all()
 
-        if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"):
-            db.session.execute(db.text("PRAGMA journal_mode=WAL"))
-            db.session.execute(db.text("PRAGMA busy_timeout=5000"))
-            db.session.commit()
-
-        if "users" in inspector.get_table_names():
-            u_cols = {c["name"] for c in inspector.get_columns("users")}
-            if "assigned_batch_id" not in u_cols:
-                db.session.execute(db.text("ALTER TABLE users ADD COLUMN assigned_batch_id INTEGER"))
-                db.session.commit()
-        if "institute_settings" in inspector.get_table_names():
-            s_cols = {c["name"] for c in inspector.get_columns("institute_settings")}
-            if "logo_filename" not in s_cols:
-                db.session.execute(db.text("ALTER TABLE institute_settings ADD COLUMN logo_filename VARCHAR(255)"))
+            if active_uri.startswith("sqlite"):
+                db.session.execute(db.text("PRAGMA journal_mode=WAL"))
+                db.session.execute(db.text("PRAGMA busy_timeout=5000"))
                 db.session.commit()
 
-        if app.config.get("AUTO_SEED", True):
-            from app.seed import ensure_fresh_defaults
+            if not fresh_schema:
+                if "students" in existing_tables:
+                    cols = {c["name"] for c in inspector.get_columns("students")}
+                    if "created_by_id" not in cols:
+                        db.session.execute(db.text("ALTER TABLE students ADD COLUMN created_by_id INTEGER"))
+                        db.session.commit()
+                    if "job_role" not in cols:
+                        db.session.execute(db.text("ALTER TABLE students ADD COLUMN job_role VARCHAR(120) DEFAULT ''"))
+                        db.session.commit()
+                if "users" in existing_tables:
+                    u_cols = {c["name"] for c in inspector.get_columns("users")}
+                    if "assigned_batch_id" not in u_cols:
+                        db.session.execute(db.text("ALTER TABLE users ADD COLUMN assigned_batch_id INTEGER"))
+                        db.session.commit()
+                if "institute_settings" in existing_tables:
+                    s_cols = {c["name"] for c in inspector.get_columns("institute_settings")}
+                    if "logo_filename" not in s_cols:
+                        db.session.execute(db.text("ALTER TABLE institute_settings ADD COLUMN logo_filename VARCHAR(255)"))
+                        db.session.commit()
 
-            try:
-                ensure_fresh_defaults()
-            except IntegrityError:
-                db.session.rollback()
+            if app.config.get("AUTO_SEED", True):
+                from app.seed import ensure_fresh_defaults
+
+                try:
+                    ensure_fresh_defaults()
+                except IntegrityError:
+                    db.session.rollback()
+
+        if not app.config.get("TESTING", False):
+            _INITIALIZED_URIS.add(active_uri)
 
     return app

@@ -5,12 +5,13 @@ import os
 import re
 import secrets
 import string
+import time as pytime
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-from openpyxl.utils import get_column_letter
+from flask import current_app
+from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
 
 from app.models import (
@@ -26,6 +27,12 @@ from app.models import (
 )
 
 ALLOWED_PHOTO_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif"}
+_SETTINGS_CACHE: tuple[float, SimpleNamespace] | None = None
+
+
+def invalidate_settings_cache():
+    global _SETTINGS_CACHE
+    _SETTINGS_CACHE = None
 
 
 def now_local() -> datetime:
@@ -54,6 +61,29 @@ def get_settings() -> InstituteSetting:
         db.session.add(setting)
         db.session.commit()
     return setting
+
+
+def get_settings_snapshot() -> SimpleNamespace:
+    """Return a cached read-only settings object for templates to avoid extra DB queries per page."""
+    global _SETTINGS_CACHE
+    now_ts = pytime.monotonic()
+    if not current_app.testing and _SETTINGS_CACHE is not None:
+        ts, snap = _SETTINGS_CACHE
+        if now_ts - ts < 15.0:
+            return snap
+
+    setting = get_settings()
+    snap = SimpleNamespace(
+        id=setting.id,
+        institute_name=setting.institute_name,
+        institute_tagline=setting.institute_tagline,
+        logo_filename=setting.logo_filename,
+        low_attendance_threshold=setting.low_attendance_threshold,
+        duplicate_cooldown_seconds=setting.duplicate_cooldown_seconds,
+    )
+    if not current_app.testing:
+        _SETTINGS_CACHE = (now_ts, snap)
+    return snap
 
 
 def log_activity(action: str, entity_type: str, entity_id, details: str, actor: str = "Admin"):
@@ -209,19 +239,30 @@ def get_low_attendance_students(
     course_id: int | None = None,
     batch_id: int | None = None,
 ):
-    end_d = today_local()
-    start_d = end_d - timedelta(days=days_back)
-    global_holidays, course_holidays = get_holiday_lookup(start_d, end_d)
-
-    student_q = db.session.query(Student).filter(Student.is_active == True)
+    student_q = (
+        db.session.query(Student)
+        .options(joinedload(Student.course), joinedload(Student.batch))
+        .filter(Student.is_active == True)
+    )
     if course_id is not None:
         student_q = student_q.filter(Student.course_id == course_id)
     if batch_id is not None:
         student_q = student_q.filter(Student.batch_id == batch_id)
     students = student_q.order_by(Student.full_name.asc()).all()
+    if not students:
+        return []
+
+    end_d = today_local()
+    start_d = end_d - timedelta(days=days_back)
+    global_holidays, course_holidays = get_holiday_lookup(start_d, end_d)
+    student_ids = [s.id for s in students]
     records = (
         db.session.query(AttendanceRecord)
-        .filter(AttendanceRecord.date >= start_d, AttendanceRecord.date <= end_d)
+        .filter(
+            AttendanceRecord.student_id.in_(student_ids),
+            AttendanceRecord.date >= start_d,
+            AttendanceRecord.date <= end_d,
+        )
         .all()
     )
     by_student = {}
@@ -267,7 +308,11 @@ def build_attendance_matrix(
         dates.append(cur)
         cur += timedelta(days=1)
 
-    student_q = db.session.query(Student).filter(Student.is_active == True)
+    student_q = (
+        db.session.query(Student)
+        .options(joinedload(Student.course), joinedload(Student.batch))
+        .filter(Student.is_active == True)
+    )
     if course_id:
         student_q = student_q.filter(Student.course_id == course_id)
     if batch_id:
@@ -339,6 +384,10 @@ def build_attendance_matrix(
 
 
 def export_matrix_to_excel(matrix_data: dict, institute_name: str, filter_label: str = "All"):
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+    from openpyxl.utils import get_column_letter
+
     wb = Workbook()
     ws = wb.active
     ws.title = "Attendance Matrix"

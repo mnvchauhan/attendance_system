@@ -2,6 +2,7 @@ import csv
 import io
 from datetime import date, timedelta
 from flask import Blueprint, current_app, flash, redirect, render_template, request, send_file, url_for
+from sqlalchemy.orm import joinedload
 
 from app.auth import admin_required, get_current_user, login_required
 from app.models import AttendanceRecord, Batch, Course, Student, db
@@ -27,7 +28,7 @@ def students_page():
     batch_id = request.args.get("batch_id", type=int)
     show_inactive = request.args.get("show_inactive") == "1"
 
-    query = db.session.query(Student)
+    query = db.session.query(Student).options(joinedload(Student.course), joinedload(Student.batch))
     if user and user.is_teacher:
         if user.assigned_batch_id:
             batch_id = user.assigned_batch_id
@@ -54,28 +55,34 @@ def students_page():
 
     students = query.order_by(Student.is_active.desc(), Student.full_name.asc()).all()
 
-    # Compute 90-day attendance % for display
-    end_d = today_local()
-    start_d = end_d - timedelta(days=90)
-    global_holidays, course_holidays = get_holiday_lookup(start_d, end_d)
-    recs = (
-        db.session.query(AttendanceRecord)
-        .filter(AttendanceRecord.date >= start_d, AttendanceRecord.date <= end_d)
-        .all()
-    )
-    by_student = {}
-    for r in recs:
-        by_student.setdefault(r.student_id, []).append(r)
-
+    # Compute 90-day attendance % for display (scoped only to listed students)
     student_rows = []
-    for s in students:
-        stats = compute_student_stats(
-            by_student.get(s.id, []), s.course_id, global_holidays, course_holidays
+    if students:
+        end_d = today_local()
+        start_d = end_d - timedelta(days=90)
+        global_holidays, course_holidays = get_holiday_lookup(start_d, end_d)
+        student_ids = [s.id for s in students]
+        recs = (
+            db.session.query(AttendanceRecord)
+            .filter(
+                AttendanceRecord.student_id.in_(student_ids),
+                AttendanceRecord.date >= start_d,
+                AttendanceRecord.date <= end_d,
+            )
+            .all()
         )
-        student_rows.append({"student": s, "stats": stats})
+        by_student = {}
+        for r in recs:
+            by_student.setdefault(r.student_id, []).append(r)
+
+        for s in students:
+            stats = compute_student_stats(
+                by_student.get(s.id, []), s.course_id, global_holidays, course_holidays
+            )
+            student_rows.append({"student": s, "stats": stats})
 
     course_q = db.session.query(Course).filter_by(is_archived=False)
-    batch_q = db.session.query(Batch).filter_by(is_archived=False)
+    batch_q = db.session.query(Batch).options(joinedload(Batch.course)).filter_by(is_archived=False)
     if user and user.is_teacher:
         if user.assigned_batch_id:
             batch_q = batch_q.filter(Batch.id == user.assigned_batch_id)
@@ -475,7 +482,11 @@ def id_cards_page():
     batch_id = request.args.get("batch_id", type=int)
     ids_param = request.args.get("ids", "").strip()
 
-    query = db.session.query(Student).filter_by(is_active=True)
+    query = (
+        db.session.query(Student)
+        .options(joinedload(Student.course), joinedload(Student.batch))
+        .filter_by(is_active=True)
+    )
     if user and user.is_teacher:
         if user.assigned_batch_id:
             batch_id = user.assigned_batch_id

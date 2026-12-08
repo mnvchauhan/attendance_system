@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta
 from flask import Blueprint, current_app, flash, redirect, render_template, request, send_file, url_for
+from sqlalchemy.orm import joinedload
 
 from app.auth import admin_required, get_current_user, login_required
 from app.models import (
@@ -19,6 +20,7 @@ from app.utils import (
     get_dashboard_trends,
     get_low_attendance_students,
     get_settings,
+    invalidate_settings_cache,
     is_holiday_for_course,
     log_activity,
     save_student_photo,
@@ -54,8 +56,12 @@ def dashboard():
     total_teachers = db.session.query(User).filter_by(role="teacher", is_active=True).count() if user.is_admin else 0
 
     course_q = db.session.query(Course).filter_by(is_archived=False)
-    batch_q = db.session.query(Batch).filter_by(is_archived=False)
-    stu_q = db.session.query(Student).filter_by(is_active=True)
+    batch_q = db.session.query(Batch).options(joinedload(Batch.course)).filter_by(is_archived=False)
+    stu_q = (
+        db.session.query(Student)
+        .options(joinedload(Student.course), joinedload(Student.batch))
+        .filter_by(is_active=True)
+    )
     rec_q = db.session.query(AttendanceRecord).filter_by(date=today)
 
     if t_batch_id:
@@ -117,7 +123,16 @@ def dashboard():
         batch_id=t_batch_id,
     )
 
-    recent_scans = rec_q.order_by(AttendanceRecord.updated_at.desc()).limit(8).all()
+    recent_scans = (
+        rec_q.options(
+            joinedload(AttendanceRecord.student),
+            joinedload(AttendanceRecord.batch),
+            joinedload(AttendanceRecord.course),
+        )
+        .order_by(AttendanceRecord.updated_at.desc())
+        .limit(8)
+        .all()
+    )
 
     # Batch-wise breakdown for today
     today_by_batch = {}
@@ -195,8 +210,17 @@ def scanner():
         batch_q = batch_q.filter(Batch.course_id == t_course_id)
         rec_q = rec_q.filter(AttendanceRecord.course_id == t_course_id)
 
-    active_batches = batch_q.order_by(Batch.start_time.asc()).all()
-    recent_records = rec_q.order_by(AttendanceRecord.updated_at.desc()).limit(15).all()
+    active_batches = batch_q.options(joinedload(Batch.course)).order_by(Batch.start_time.asc()).all()
+    recent_records = (
+        rec_q.options(
+            joinedload(AttendanceRecord.student),
+            joinedload(AttendanceRecord.batch),
+            joinedload(AttendanceRecord.course),
+        )
+        .order_by(AttendanceRecord.updated_at.desc())
+        .limit(15)
+        .all()
+    )
     today_holiday = is_holiday_for_course(today, t_course_id)
     return render_template(
         "scanner.html",
@@ -237,7 +261,15 @@ def attendance_logs():
             | (Student.roll_number.ilike(like_pat))
         )
 
-    records = query.order_by(AttendanceRecord.updated_at.desc()).all()
+    records = (
+        query.options(
+            joinedload(AttendanceRecord.student),
+            joinedload(AttendanceRecord.batch),
+            joinedload(AttendanceRecord.course),
+        )
+        .order_by(AttendanceRecord.updated_at.desc())
+        .all()
+    )
 
     course_q = db.session.query(Course).filter_by(is_archived=False)
     batch_q = db.session.query(Batch).filter_by(is_archived=False)
@@ -437,6 +469,7 @@ def update_settings():
 
     log_activity("SETTINGS_UPDATED", "Settings", settings.id, f"Updated institute settings ({settings.institute_name})")
     db.session.commit()
+    invalidate_settings_cache()
     flash("Settings & company logo updated.", "success")
     next_target = request.form.get("next") or ""
     if next_target.startswith("/") and not next_target.startswith("//"):

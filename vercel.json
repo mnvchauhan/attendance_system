@@ -4,9 +4,39 @@
     {
       "src": "api/index.py",
       "use": "@vercel/python"
+    },
+    {
+      "src": "app/static/vendor/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "app/static/css/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "app/static/js/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "app/static/uploads/wcsc_logo.jpg",
+      "use": "@vercel/static"
     }
   ],
   "routes": [
+    {
+      "src": "/static/(vendor|css|js)/(.*)",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "dest": "/app/static/$1/$2"
+    },
+    {
+      "src": "/static/uploads/wcsc_logo.jpg",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "dest": "/app/static/uploads/wcsc_logo.jpg"
+    },
     {
       "src": "/(.*)",
       "dest": "api/index.py"

@@ -2,6 +2,7 @@ import json
 import os
 from datetime import date, datetime
 from flask import Blueprint, current_app, jsonify, request, send_file
+from sqlalchemy.orm import joinedload
 
 from app.auth import admin_required, get_current_user, login_required
 from app.models import (
@@ -49,6 +50,7 @@ def scan_barcode():
 
     student = (
         db.session.query(Student)
+        .options(joinedload(Student.course), joinedload(Student.batch))
         .filter((Student.student_code == raw_code) | (Student.roll_number == raw_code))
         .first()
     )
