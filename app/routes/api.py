@@ -67,7 +67,7 @@ def scan_barcode():
             404,
         )
 
-    if not student.is_active:
+    if strict_timing and not student.is_active:
         return (
             jsonify(
                 {
@@ -81,7 +81,7 @@ def scan_barcode():
             403,
         )
 
-    if student.course.is_archived or student.batch.is_archived:
+    if strict_timing and (student.course.is_archived or student.batch.is_archived):
         return (
             jsonify(
                 {

@@ -124,42 +124,42 @@
 
       const stu = data.student;
       const rec = data.record;
-      const nameText = stu ? stu.full_name : "Invalid Barcode";
+      const nameText = stu ? stu.full_name : "Unregistered ID";
       const roleText = stu
         ? stu.job_role || stu.course_name || stu.batch_name || ""
-        : "Not found";
+        : "Check barcode";
       const noteText = stu
         ? `${stu.student_code}${rec?.check_in_time ? " · " + rec.check_in_time : ""}`
         : data.message;
 
       let avatarHtml = "";
       if (stu?.photo_filename) {
-        avatarHtml = `<img src="/static/uploads/${escapeHtml(stu.photo_filename)}" alt="${escapeHtml(nameText)}" class="h-14 w-14 rounded-xl object-cover border border-gray-200">`;
+        avatarHtml = `<img src="/static/uploads/${escapeHtml(stu.photo_filename)}" alt="${escapeHtml(nameText)}" class="h-14 w-14 rounded-md object-cover border border-slate-200">`;
       } else {
-        const bgClass = outcome === "error" ? "bg-rose-600" : "bg-blue-600";
-        const label = stu ? stu.initials || "ST" : "!";
-        avatarHtml = `<div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${bgClass} text-base font-bold text-white">${escapeHtml(label)}</div>`;
+        const bgClass = outcome === "error" ? "bg-amber-600" : "bg-blue-700";
+        const label = stu ? stu.initials || "ST" : "?";
+        avatarHtml = `<div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-md ${bgClass} text-base font-bold text-white">${escapeHtml(label)}</div>`;
       }
 
       const badgeText = data.already_scanned
-        ? "ALREADY SCANNED"
+        ? "ALREADY IN"
         : outcome === "present"
-        ? "PRESENT"
+        ? "CHECKED IN"
         : outcome === "late"
         ? "LATE"
-        : "NOT FOUND";
+        : "UNREGISTERED";
       const badgeClass =
         outcome === "present"
           ? "bg-emerald-600 text-white"
           : outcome === "late"
           ? "bg-amber-500 text-white"
-          : "bg-rose-600 text-white";
+          : "bg-slate-700 text-white";
       const borderClass =
         outcome === "present"
-          ? "border-emerald-500"
+          ? "border-emerald-600"
           : outcome === "late"
           ? "border-amber-500"
-          : "border-rose-500";
+          : "border-slate-400";
 
       // Update inline card
       if (feedbackCard) {
@@ -191,7 +191,7 @@
 
       // Update floating 1-second profile popup
       if (popupEl && popupBox) {
-        popupBox.className = `rounded-2xl border-2 bg-white p-4 shadow-xl flex items-center gap-3.5 ${borderClass}`;
+        popupBox.className = `rounded-lg border-2 bg-white p-3.5 shadow-lg flex items-center gap-3.5 ${borderClass}`;
         popupAvatar.innerHTML = avatarHtml;
         popupBadge.className = `inline-block rounded px-2 py-0.5 text-[11px] font-bold ${badgeClass}`;
         popupBadge.textContent = badgeText;
@@ -247,23 +247,31 @@
 
       while (scanQueue.length > 0) {
         const { barcode, source } = scanQueue.shift();
-        try {
-          const res = await fetch("/api/scan", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              barcode,
-              source,
-              strict_timing: false,
-            }),
-          });
-          const data = await res.json();
-          showBriefProfile(data);
-        } catch {
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          try {
+            const res = await fetch("/api/scan", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                barcode,
+                source,
+                strict_timing: false,
+              }),
+            });
+            const data = await res.json();
+            showBriefProfile(data);
+            lastErr = null;
+            break;
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        if (lastErr) {
           showBriefProfile({
             ok: false,
             outcome: "error",
-            message: "Network error communicating with attendance server.",
+            message: "Retrying connection — please scan again.",
           });
         }
       }
