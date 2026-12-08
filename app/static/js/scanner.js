@@ -75,8 +75,6 @@
   document.addEventListener("DOMContentLoaded", () => {
     const scanForm = document.getElementById("usb-scan-form");
     const barcodeInput = document.getElementById("barcode-input");
-    const batchSelect = document.getElementById("kiosk-batch-select");
-    const strictToggle = document.getElementById("strict-timing-toggle");
     const feedbackCard = document.getElementById("scan-feedback-card");
     const feedList = document.getElementById("live-scan-feed");
     const sessionCounterEl = document.getElementById("session-scan-counter");
@@ -143,8 +141,13 @@
         avatarHtml = `<div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ${bgClass} text-base font-bold text-white">${escapeHtml(label)}</div>`;
       }
 
-      const badgeText =
-        outcome === "present" ? "PRESENT" : outcome === "late" ? "LATE" : "REJECTED";
+      const badgeText = data.already_scanned
+        ? "ALREADY SCANNED"
+        : outcome === "present"
+        ? "PRESENT"
+        : outcome === "late"
+        ? "LATE"
+        : "NOT FOUND";
       const badgeClass =
         outcome === "present"
           ? "bg-emerald-600 text-white"
@@ -203,7 +206,7 @@
       hideTimer = setTimeout(resetToReadyState, 1000);
 
       // Update session counter & capped feed (max 30 DOM rows so 500 scans stay fast)
-      if (data.ok && rec) {
+      if (data.ok && rec && !data.already_scanned) {
         sessionCount += 1;
         if (sessionCounterEl) {
           sessionCounterEl.textContent = `Scanned: ${sessionCount}`;
@@ -250,9 +253,8 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               barcode,
-              batch_id: batchSelect ? batchSelect.value : null,
               source,
-              strict_timing: strictToggle ? strictToggle.checked : true,
+              strict_timing: false,
             }),
           });
           const data = await res.json();

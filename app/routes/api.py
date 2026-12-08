@@ -34,7 +34,7 @@ def scan_barcode():
         selected_batch_id = None
 
     source = (data.get("source") or "barcode_usb").strip()
-    strict_timing = bool(data.get("strict_timing", True))
+    strict_timing = bool(data.get("strict_timing", False))
 
     scan_ts = data.get("scan_timestamp")
     if scan_ts:
@@ -113,7 +113,7 @@ def scan_barcode():
             403,
         )
 
-    if selected_batch_id and student.batch_id != selected_batch_id:
+    if strict_timing and selected_batch_id and student.batch_id != selected_batch_id:
         selected_batch = db.session.get(Batch, selected_batch_id)
         sel_name = selected_batch.name if selected_batch else f"Batch #{selected_batch_id}"
         return (
@@ -132,17 +132,17 @@ def scan_barcode():
             409,
         )
 
-    settings = get_settings()
     scan_date = now_dt.date()
 
-    # Check duplicate / cooldown
+    # Check existing record today
     existing = (
         db.session.query(AttendanceRecord)
         .filter_by(student_id=student.id, date=scan_date)
         .first()
     )
     if existing:
-        if existing.check_in_time:
+        if strict_timing and existing.check_in_time:
+            settings = get_settings()
             elapsed = abs((now_dt - existing.check_in_time).total_seconds())
             if elapsed < settings.duplicate_cooldown_seconds:
                 remaining = int(settings.duplicate_cooldown_seconds - elapsed)
@@ -165,20 +165,32 @@ def scan_barcode():
 
         if existing.status in ("Present", "Late"):
             time_str = existing.check_in_time.strftime("%I:%M %p") if existing.check_in_time else "earlier"
-            return (
-                jsonify(
-                    {
-                        "ok": False,
-                        "outcome": "error",
-                        "code": "ALREADY_MARKED",
-                        "message": f"{student.full_name} is already marked {existing.status} today at {time_str}.",
-                        "student": student.to_dict(),
-                        "record": existing.to_dict(),
-                    }
-                ),
-                409,
+            if strict_timing:
+                return (
+                    jsonify(
+                        {
+                            "ok": False,
+                            "outcome": "error",
+                            "code": "ALREADY_MARKED",
+                            "message": f"{student.full_name} is already marked {existing.status} today at {time_str}.",
+                            "student": student.to_dict(),
+                            "record": existing.to_dict(),
+                        }
+                    ),
+                    409,
+                )
+            return jsonify(
+                {
+                    "ok": True,
+                    "outcome": "late" if existing.status == "Late" else "present",
+                    "already_scanned": True,
+                    "status": existing.status,
+                    "message": f"{student.full_name} already scanned at {time_str}",
+                    "student": student.to_dict(),
+                    "record": existing.to_dict(),
+                }
             )
-        if existing.status == "Leave":
+        if existing.status == "Leave" and strict_timing:
             return (
                 jsonify(
                     {
@@ -193,41 +205,44 @@ def scan_barcode():
                 409,
             )
 
-    # Check holiday
-    holiday = is_holiday_for_course(scan_date, student.course_id)
-    if holiday and strict_timing:
-        return (
-            jsonify(
-                {
-                    "ok": False,
-                    "outcome": "error",
-                    "code": "HOLIDAY",
-                    "message": f"Holiday today ({holiday.title}) — regular scanning is paused.",
-                    "student": student.to_dict(),
-                }
-            ),
-            400,
-        )
+    if strict_timing:
+        holiday = is_holiday_for_course(scan_date, student.course_id)
+        if holiday:
+            return (
+                jsonify(
+                    {
+                        "ok": False,
+                        "outcome": "error",
+                        "code": "HOLIDAY",
+                        "message": f"Holiday today ({holiday.title}) — regular scanning is paused.",
+                        "student": student.to_dict(),
+                    }
+                ),
+                400,
+            )
 
-    # Evaluate timing (Present vs Late vs Wrong Batch Timing)
-    ok, status_or_err, detail_msg = student.batch.evaluate_scan_datetime(
-        now_dt, strict_timing=strict_timing
-    )
-    if not ok:
-        return (
-            jsonify(
-                {
-                    "ok": False,
-                    "outcome": "error",
-                    "code": status_or_err,
-                    "message": detail_msg,
-                    "student": student.to_dict(),
-                }
-            ),
-            400,
+        ok, status_or_err, detail_msg = student.batch.evaluate_scan_datetime(
+            now_dt, strict_timing=True
         )
+        if not ok:
+            return (
+                jsonify(
+                    {
+                        "ok": False,
+                        "outcome": "error",
+                        "code": status_or_err,
+                        "message": detail_msg,
+                        "student": student.to_dict(),
+                    }
+                ),
+                400,
+            )
+    else:
+        # Live scanner accepts any active student barcode and records exact scan time
+        status_or_err = "Present"
+        detail_msg = f"Scanned at {now_dt.strftime('%I:%M:%S %p')}"
 
-    if existing and existing.status == "Absent":
+    if existing and existing.status in ("Absent", "Leave"):
         existing.status = status_or_err
         existing.check_in_time = now_dt
         existing.source = source

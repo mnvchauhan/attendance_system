@@ -65,11 +65,13 @@ def test_auth_required_and_role_permissions(app_instance):
     assert t_client.get("/courses").status_code == 302
     assert t_client.get("/api/backup?format=json").status_code == 403
 
-    # Teacher CANNOT create/regenerate/delete barcodes (Main Dashboard / Admin only)
+    # Teacher CAN create student IDs and regenerate codes in their OWN assigned class (Morning),
+    # CANNOT create in another class, and CANNOT permanently delete students
     with app_instance.app_context():
         morning_batch = db.session.query(Batch).filter_by(name="Morning").first()
         evening_batch = db.session.query(Batch).filter_by(name="Evening").first()
         m_cid, m_bid = morning_batch.course_id, morning_batch.id
+        e_cid, e_bid = evening_batch.course_id, evening_batch.id
         morning_stu = db.session.query(Student).filter_by(batch_id=morning_batch.id).first()
         morning_stu_id = morning_stu.id
         morning_stu_roll = morning_stu.roll_number
@@ -78,11 +80,24 @@ def test_auth_required_and_role_permissions(app_instance):
         evening_stu_roll = evening_stu.roll_number
         evening_stu_code = evening_stu.student_code
 
-    assert t_client.post(
+    r_trainer_create = t_client.post(
         "/students/create",
-        data={"full_name": "Should Fail", "course_id": str(m_cid), "batch_id": str(m_bid)},
-    ).status_code == 302
-    assert t_client.post(f"/students/{morning_stu_id}/regenerate-code").status_code == 302
+        data={"full_name": "Trainer Created Kid", "job_role": "Tailor", "course_id": str(m_cid), "batch_id": str(m_bid)},
+        follow_redirects=True,
+    )
+    assert r_trainer_create.status_code == 200
+    assert b"Trainer Created Kid" in r_trainer_create.data
+
+    r_trainer_other = t_client.post(
+        "/students/create",
+        data={"full_name": "Wrong Class Kid", "course_id": str(e_cid), "batch_id": str(e_bid)},
+        follow_redirects=True,
+    )
+    assert b"own assigned class" in r_trainer_other.data
+
+    r_regen = t_client.post(f"/students/{morning_stu_id}/regenerate-code", follow_redirects=True)
+    assert r_regen.status_code == 200
+    assert b"New code" in r_regen.data
     assert t_client.post(f"/students/{morning_stu_id}/delete").status_code == 302
 
     # Teacher CAN edit a student in their OWN assigned class (Morning)
@@ -350,12 +365,41 @@ def test_scanner_edge_cases_present_late_duplicate_wrong_timing_invalid(client):
         "/api/scan",
         json={
             "barcode": "STU26011",
-            "scan_timestamp": datetime.combine(target_monday, time(16, 5, 30)).isoformat(),
+            "scan_timestamp": datetime.combine(target_monday, time(16, 5, 10)).isoformat(),
             "strict_timing": True,
         },
     )
     assert r_dup.status_code == 429
     assert r_dup.get_json()["code"] == "DUPLICATE_COOLDOWN"
+
+    # Default live scanner mode (strict_timing omitted/False) NEVER rejects on timing/batch/duplicate
+    d_open = target_monday + timedelta(days=2)
+    while db.session.query(Holiday).filter_by(date=d_open).first():
+        d_open += timedelta(days=1)
+    r_open = client.post(
+        "/api/scan",
+        json={
+            "barcode": "STU26011",
+            "batch_id": morning_id,
+            "scan_timestamp": datetime.combine(d_open, time(21, 15, 30)).isoformat(),
+        },
+    )
+    assert r_open.status_code == 200
+    open_json = r_open.get_json()
+    assert open_json["ok"] is True
+    assert open_json["status"] == "Present"
+    assert open_json["record"]["check_in_time"] == "09:15:30 PM"
+
+    r_rescan = client.post(
+        "/api/scan",
+        json={
+            "barcode": "STU26011",
+            "scan_timestamp": datetime.combine(d_open, time(21, 15, 45)).isoformat(),
+        },
+    )
+    assert r_rescan.status_code == 200
+    assert r_rescan.get_json()["ok"] is True
+    assert r_rescan.get_json()["already_scanned"] is True
 
     r_late = client.post(
         "/api/scan",

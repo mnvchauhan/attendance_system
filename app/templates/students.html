@@ -1,14 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Students · {{ institute_settings.institute_name }}{% endblock %}
 {% block page_heading %}{{ 'Students & Barcode Generator' if current_user and current_user.is_admin else 'My Class Students' }}{% endblock %}
-{% block page_subheading %}{% if current_user and current_user.is_teacher %}{{ current_user.assigned_class_label }} · Check &amp; Edit Students{% else %}Main Dashboard: generate student barcodes and print ID cards{% endif %}{% endblock %}
+{% block page_subheading %}{% if current_user and current_user.is_teacher %}{{ current_user.assigned_class_label }} · Generate Student Barcodes &amp; Print ID Cards{% else %}Main Dashboard: generate student barcodes and print ID cards{% endif %}{% endblock %}
 
 {% block head_extra %}
-<script src="{{ url_for('static', filename='vendor/JsBarcode.all.min.js') }}"></script>
+<script defer src="{{ url_for('static', filename='vendor/JsBarcode.all.min.js') }}"></script>
 {% endblock %}
 
 {% block page_actions %}
-{% if current_user and current_user.is_admin %}
 <div class="flex flex-wrap items-center gap-2">
   <button type="button" data-open-dialog="bulk-csv-dialog" class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 cursor-pointer">
     Import CSV
@@ -20,12 +19,10 @@
     Print ID Cards
   </a>
 </div>
-{% endif %}
 {% endblock %}
 
 {% block content %}
-{% if current_user and current_user.is_admin %}
-<!-- Main Admin Only: Barcode Code Generator -->
+<!-- Admin & Trainer: Barcode Code Generator -->
 <section class="rounded-xl border border-gray-200 bg-white p-4 sm:p-5 space-y-3">
   <div class="flex items-center justify-between gap-2">
     <h2 class="text-sm font-semibold text-gray-900">Generate Student Barcode</h2>
@@ -36,23 +33,31 @@
 
   {% if not courses or not batches %}
   <div class="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 flex items-center justify-between gap-2">
-    <span>Add at least one course and batch timing first before generating student barcodes.</span>
-    <a href="{{ url_for('courses.courses_page') }}" class="font-semibold text-blue-600 hover:underline shrink-0">Go to Courses →</a>
+    {% if current_user and current_user.is_admin %}
+      <span>Add at least one course and batch timing first before generating student barcodes.</span>
+      <a href="{{ url_for('courses.courses_page') }}" class="font-semibold text-blue-600 hover:underline shrink-0">Go to Courses →</a>
+    {% else %}
+      <span>Ask the Main Admin to assign a course and batch to your trainer account first.</span>
+    {% endif %}
   </div>
   {% endif %}
 
   <form method="POST" action="{{ url_for('students.create_student') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
-    <div class="lg:col-span-4">
+    <div class="lg:col-span-3">
       <label for="quick-name" class="block text-xs font-medium text-gray-600 mb-1">Student Name *</label>
       <input id="quick-name" name="full_name" type="text" required placeholder="e.g. Riya Kapoor" class="w-full min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm">
     </div>
     <div class="lg:col-span-3">
+      <label for="quick-role" class="block text-xs font-medium text-gray-600 mb-1">Job Role</label>
+      <input id="quick-role" name="job_role" type="text" placeholder="e.g. Fashion Designer" class="w-full min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm">
+    </div>
+    <div class="lg:col-span-2">
       <label for="quick-course" class="block text-xs font-medium text-gray-600 mb-1">Course *</label>
       <select id="quick-course" name="course_id" required class="w-full min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm">
         {% for c in courses %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
       </select>
     </div>
-    <div class="lg:col-span-3">
+    <div class="lg:col-span-2">
       <label for="quick-batch" class="block text-xs font-medium text-gray-600 mb-1">Timing *</label>
       <select id="quick-batch" name="batch_id" required class="w-full min-h-[44px] rounded-lg border border-gray-300 bg-white px-3 py-2 text-base sm:text-sm">
         {% for b in batches %}<option value="{{ b.id }}" data-course-id="{{ b.course_id }}">{{ b.name }}</option>{% endfor %}
@@ -65,7 +70,6 @@
     </div>
   </form>
 </section>
-{% endif %}
 
 <!-- Search Bar -->
 <section class="rounded-xl border border-gray-200 bg-white p-3.5 sm:p-4">
@@ -113,10 +117,10 @@
         <button type="button" data-edit-student="{{ s.to_dict() | tojson }}" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 cursor-pointer">
           Edit
         </button>
+        <form method="POST" action="{{ url_for('students.regenerate_student_code', student_id=s.id) }}" class="inline">
+          <button type="submit" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 cursor-pointer">New Code</button>
+        </form>
         {% if current_user and current_user.is_admin %}
-          <form method="POST" action="{{ url_for('students.regenerate_student_code', student_id=s.id) }}" class="inline">
-            <button type="submit" class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 cursor-pointer">New Code</button>
-          </form>
           <form method="POST" action="{{ url_for('students.delete_student', student_id=s.id) }}" class="inline" data-confirm="Delete student {{ s.full_name }}?">
             <button type="submit" class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 cursor-pointer">Delete</button>
           </form>
@@ -136,9 +140,7 @@
       <caption id="students-table-caption" class="visually-hidden">Students list</caption>
       <thead>
         <tr class="border-b border-gray-200 bg-gray-50 text-xs text-gray-500">
-          {% if current_user and current_user.is_admin %}
-            <th class="py-2.5 px-3 w-10"><input id="select-all-students" type="checkbox" aria-label="Select all"></th>
-          {% endif %}
+          <th class="py-2.5 px-3 w-10"><input id="select-all-students" type="checkbox" aria-label="Select all"></th>
           <th class="py-2.5 px-3 font-medium">Student</th>
           <th class="py-2.5 px-3 font-medium">Barcode Code</th>
           <th class="py-2.5 px-3 font-medium">Class &amp; Timing</th>
@@ -151,9 +153,7 @@
         {% set s = item.student %}
         {% set st = item.stats %}
         <tr class="hover:bg-gray-50">
-          {% if current_user and current_user.is_admin %}
-            <td class="py-2.5 px-3"><input type="checkbox" class="student-row-check h-4 w-4 rounded" value="{{ s.id }}" aria-label="Select {{ s.full_name }}"></td>
-          {% endif %}
+          <td class="py-2.5 px-3"><input type="checkbox" class="student-row-check h-4 w-4 rounded" value="{{ s.id }}" aria-label="Select {{ s.full_name }}"></td>
           <td class="py-2.5 px-3">
             <p class="font-medium text-gray-900">{{ s.full_name }}</p>
             <p class="text-xs text-gray-500">{{ s.roll_number }}</p>
@@ -178,11 +178,11 @@
           <td class="py-2.5 px-3 text-right whitespace-nowrap space-x-2 text-xs">
             <button type="button" data-preview-barcode="{{ s.student_code }}" data-preview-name="{{ s.full_name }}" class="font-medium text-blue-600 hover:underline cursor-pointer">Barcode</button>
             <button type="button" data-edit-student="{{ s.to_dict() | tojson }}" class="font-medium text-gray-700 hover:underline cursor-pointer">Edit</button>
+            <form method="POST" action="{{ url_for('students.regenerate_student_code', student_id=s.id) }}" class="inline">
+              <button type="submit" class="font-medium text-gray-600 hover:underline cursor-pointer">New Code</button>
+            </form>
+            <a href="{{ url_for('students.id_cards_page', ids=s.id) }}" class="font-medium text-gray-600 hover:underline">Card</a>
             {% if current_user and current_user.is_admin %}
-              <form method="POST" action="{{ url_for('students.regenerate_student_code', student_id=s.id) }}" class="inline">
-                <button type="submit" class="font-medium text-gray-600 hover:underline cursor-pointer">New Code</button>
-              </form>
-              <a href="{{ url_for('students.id_cards_page', ids=s.id) }}" class="font-medium text-gray-600 hover:underline">Card</a>
               <form method="POST" action="{{ url_for('students.delete_student', student_id=s.id) }}" class="inline" data-confirm="Delete student {{ s.full_name }}?">
                 <button type="submit" class="font-medium text-rose-600 hover:underline cursor-pointer">Delete</button>
               </form>
@@ -197,8 +197,7 @@
   </div>
 </section>
 
-{% if current_user and current_user.is_admin %}
-<!-- Add Student Modal -->
+<!-- Add Student Modal (Both Admin & Trainer for their class) -->
 <dialog id="add-student-dialog" class="modal-dialog modal-lg" closedby="any" aria-labelledby="add-student-title">
   <form method="POST" action="{{ url_for('students.create_student') }}" enctype="multipart/form-data" class="p-6 space-y-4">
     <div class="flex items-center justify-between border-b border-gray-200 pb-3">
@@ -273,7 +272,6 @@
     </div>
   </form>
 </dialog>
-{% endif %}
 
 <!-- Edit Student Modal (Both Admin & Teacher for their class) -->
 <dialog id="edit-student-dialog" class="modal-dialog modal-lg" closedby="any" aria-labelledby="edit-student-title">

@@ -238,33 +238,46 @@ def get_low_attendance_students(
     days_back: int = 90,
     course_id: int | None = None,
     batch_id: int | None = None,
+    preloaded_students=None,
+    preloaded_holidays: tuple[dict, dict] | None = None,
+    preloaded_records=None,
 ):
-    student_q = (
-        db.session.query(Student)
-        .options(joinedload(Student.course), joinedload(Student.batch))
-        .filter(Student.is_active == True)
-    )
-    if course_id is not None:
-        student_q = student_q.filter(Student.course_id == course_id)
-    if batch_id is not None:
-        student_q = student_q.filter(Student.batch_id == batch_id)
-    students = student_q.order_by(Student.full_name.asc()).all()
+    if preloaded_students is not None:
+        students = preloaded_students
+    else:
+        student_q = (
+            db.session.query(Student)
+            .options(joinedload(Student.course), joinedload(Student.batch))
+            .filter(Student.is_active == True)
+        )
+        if course_id is not None:
+            student_q = student_q.filter(Student.course_id == course_id)
+        if batch_id is not None:
+            student_q = student_q.filter(Student.batch_id == batch_id)
+        students = student_q.order_by(Student.full_name.asc()).all()
     if not students:
         return []
 
     end_d = today_local()
     start_d = end_d - timedelta(days=days_back)
-    global_holidays, course_holidays = get_holiday_lookup(start_d, end_d)
-    student_ids = [s.id for s in students]
-    records = (
-        db.session.query(AttendanceRecord)
-        .filter(
-            AttendanceRecord.student_id.in_(student_ids),
-            AttendanceRecord.date >= start_d,
-            AttendanceRecord.date <= end_d,
+    if preloaded_holidays is not None:
+        global_holidays, course_holidays = preloaded_holidays
+    else:
+        global_holidays, course_holidays = get_holiday_lookup(start_d, end_d)
+
+    if preloaded_records is not None:
+        records = [r for r in preloaded_records if start_d <= r.date <= end_d]
+    else:
+        student_ids = [s.id for s in students]
+        records = (
+            db.session.query(AttendanceRecord)
+            .filter(
+                AttendanceRecord.student_id.in_(student_ids),
+                AttendanceRecord.date >= start_d,
+                AttendanceRecord.date <= end_d,
+            )
+            .all()
         )
-        .all()
-    )
     by_student = {}
     for r in records:
         by_student.setdefault(r.student_id, []).append(r)

@@ -81,7 +81,14 @@ def dashboard():
     active_students = stu_q.all()
     total_active_students = len(active_students)
 
-    today_records = rec_q.all()
+    today_records = (
+        rec_q.options(
+            joinedload(AttendanceRecord.student),
+            joinedload(AttendanceRecord.batch),
+            joinedload(AttendanceRecord.course),
+        )
+        .all()
+    )
     present_count = sum(1 for r in today_records if r.status == "Present")
     late_count = sum(1 for r in today_records if r.status == "Late")
     absent_count = sum(1 for r in today_records if r.status == "Absent")
@@ -115,24 +122,45 @@ def dashboard():
     unmarked_count = sum(1 for item in absent_students_today if item["status"] == "Not Scanned")
     trends = get_dashboard_trends(course_id=t_course_id, batch_id=t_batch_id)
 
-    today_holiday = is_holiday_for_course(today, t_course_id)
-    low_attendance_alerts = get_low_attendance_students(
-        threshold=settings.low_attendance_threshold,
-        days_back=90,
-        course_id=t_course_id,
-        batch_id=t_batch_id,
-    )
-
-    recent_scans = (
-        rec_q.options(
-            joinedload(AttendanceRecord.student),
-            joinedload(AttendanceRecord.batch),
-            joinedload(AttendanceRecord.course),
-        )
-        .order_by(AttendanceRecord.updated_at.desc())
-        .limit(8)
+    # Single Holiday query covering 90 days back + upcoming holidays
+    hol_start = today - timedelta(days=90)
+    all_relevant_holidays = (
+        db.session.query(Holiday)
+        .filter(Holiday.date >= hol_start)
+        .order_by(Holiday.date.asc())
         .all()
     )
+    global_holidays = {}
+    course_holidays = {}
+    for h in all_relevant_holidays:
+        if h.course_id is None:
+            global_holidays[h.date] = h
+        else:
+            course_holidays[(h.course_id, h.date)] = h
+
+    today_holiday = global_holidays.get(today) or (
+        course_holidays.get((t_course_id, today)) if t_course_id is not None else None
+    )
+    upcoming_holidays = [h for h in all_relevant_holidays if h.date >= today][:4]
+
+    low_attendance_alerts = (
+        get_low_attendance_students(
+            threshold=settings.low_attendance_threshold,
+            days_back=90,
+            course_id=t_course_id,
+            batch_id=t_batch_id,
+            preloaded_students=active_students,
+            preloaded_holidays=(global_holidays, course_holidays),
+        )
+        if active_students
+        else []
+    )
+
+    recent_scans = sorted(
+        today_records,
+        key=lambda r: r.updated_at or datetime.min,
+        reverse=True,
+    )[:8]
 
     # Batch-wise breakdown for today
     today_by_batch = {}
@@ -160,14 +188,6 @@ def dashboard():
                 "unmarked": b_unmarked,
             }
         )
-
-    upcoming_holidays = (
-        db.session.query(Holiday)
-        .filter(Holiday.date >= today)
-        .order_by(Holiday.date.asc())
-        .limit(4)
-        .all()
-    )
 
     return render_template(
         "dashboard.html",
@@ -197,38 +217,7 @@ def dashboard():
 @main_bp.route("/scanner")
 @login_required
 def scanner():
-    today = today_local()
-    user = get_current_user()
-    t_course_id, t_batch_id = _teacher_scope(user)
-
-    batch_q = db.session.query(Batch).join(Course).filter(Batch.is_archived == False, Course.is_archived == False)
-    rec_q = db.session.query(AttendanceRecord).filter(AttendanceRecord.date == today)
-    if t_batch_id:
-        batch_q = batch_q.filter(Batch.id == t_batch_id)
-        rec_q = rec_q.filter(AttendanceRecord.batch_id == t_batch_id)
-    elif t_course_id:
-        batch_q = batch_q.filter(Batch.course_id == t_course_id)
-        rec_q = rec_q.filter(AttendanceRecord.course_id == t_course_id)
-
-    active_batches = batch_q.options(joinedload(Batch.course)).order_by(Batch.start_time.asc()).all()
-    recent_records = (
-        rec_q.options(
-            joinedload(AttendanceRecord.student),
-            joinedload(AttendanceRecord.batch),
-            joinedload(AttendanceRecord.course),
-        )
-        .order_by(AttendanceRecord.updated_at.desc())
-        .limit(15)
-        .all()
-    )
-    today_holiday = is_holiday_for_course(today, t_course_id)
-    return render_template(
-        "scanner.html",
-        active_page="scanner",
-        batches=active_batches,
-        recent_records=recent_records,
-        today_holiday=today_holiday,
-    )
+    return render_template("scanner.html", active_page="scanner")
 
 
 @main_bp.route("/attendance")

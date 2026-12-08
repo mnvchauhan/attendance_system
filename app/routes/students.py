@@ -109,7 +109,7 @@ def students_page():
 
 
 @students_bp.route("/students/create", methods=["POST"])
-@admin_required
+@login_required
 def create_student():
     current_user = get_current_user()
     full_name = request.form.get("full_name", "").strip()
@@ -271,7 +271,7 @@ def edit_student(student_id):
 
 
 @students_bp.route("/students/<int:student_id>/regenerate-code", methods=["POST"])
-@admin_required
+@login_required
 def regenerate_student_code(student_id):
     current_user = get_current_user()
     student = db.session.get(Student, student_id)
@@ -325,7 +325,7 @@ def delete_student(student_id):
 
 
 @students_bp.route("/students/<int:student_id>/toggle-active", methods=["POST"])
-@admin_required
+@login_required
 def toggle_active_student(student_id):
     current_user = get_current_user()
     student = db.session.get(Student, student_id)
@@ -352,7 +352,7 @@ def toggle_active_student(student_id):
 
 
 @students_bp.route("/students/bulk-upload", methods=["POST"])
-@admin_required
+@login_required
 def bulk_upload_csv():
     csv_file = request.files.get("csv_file")
     if not csv_file or not csv_file.filename:

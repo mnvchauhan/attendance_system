@@ -4,7 +4,7 @@
 {% block page_subheading %}CR80 A4 print layout with Code128 barcodes{% endblock %}
 
 {% block head_extra %}
-<script src="{{ url_for('static', filename='vendor/JsBarcode.all.min.js') }}"></script>
+<script defer src="{{ url_for('static', filename='vendor/JsBarcode.all.min.js') }}"></script>
 {% endblock %}
 
 {% block page_actions %}
@@ -55,8 +55,8 @@
 
       <div class="min-w-0 flex-1 space-y-0.5">
         <p class="text-xs font-bold text-gray-900 truncate">{{ s.full_name }}</p>
-        <p class="text-[10px] font-medium text-blue-700 truncate">{{ s.course.name }}</p>
-        <p class="text-[9px] text-gray-600 truncate">{{ s.batch.name }}</p>
+        <p class="text-[10px] font-medium text-blue-700 truncate">{{ s.job_role or s.course.name }}</p>
+        <p class="text-[9px] text-gray-600 truncate">{{ s.course.code }} · {{ s.batch.name }}</p>
         <p class="text-[9px] font-mono text-gray-500 truncate">{{ s.roll_number }}</p>
       </div>
     </div>

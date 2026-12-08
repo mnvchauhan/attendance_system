@@ -4,7 +4,7 @@
 {% block page_subheading %}{% if current_user and current_user.is_teacher %}{{ current_user.assigned_class_label }} · {% else %}All Courses &amp; Timings · {% endif %}{{ today_iso }}{% endblock %}
 
 {% block head_extra %}
-<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script defer src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
 {% endblock %}
 
 {% block page_actions %}
