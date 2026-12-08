@@ -37,7 +37,13 @@ def _resolve_database_url(instance_path: str) -> str:
         os.environ.get("POSTGRES_URL_NON_POOLING"),
         os.environ.get("DATABASE_URL_UNPOOLED"),
         os.environ.get("NEON_DATABASE_URL"),
+        os.environ.get("SUPABASE_DB_URL"),
     ]
+    for key, val in sorted(os.environ.items()):
+        upper = key.upper()
+        if upper.endswith(("_DATABASE_URL", "_POSTGRES_URL", "_POSTGRES_PRISMA_URL", "_POSTGRES_URL_NON_POOLING")):
+            candidates.append(val)
+
     for raw in candidates:
         url = (raw or "").strip().strip("'\"")
         if not url or url.startswith("prisma+postgres://"):
