@@ -534,8 +534,11 @@ def test_fresh_empty_startup_defaults(tmp_path):
     assert health["ok"] is True
     assert health["storage"] == "sqlite_local"
 
-    from app import _sanitize_postgres_url
-    cleaned = _sanitize_postgres_url(
-        "postgres://u:p@ep-cool.neon.tech/neondb?sslmode=require&pgbouncer=true&channel_binding=require"
+    from app import _sanitize_postgres_url, _mask_secrets
+    cleaned, ssl_req = _sanitize_postgres_url(
+        "psql 'postgres://u:p@ep-cool.neon.tech/neondb?sslmode=require&pgbouncer=true&channel_binding=require'",
+        driver="psycopg2",
     )
-    assert cleaned == "postgresql://u:p@ep-cool.neon.tech/neondb?sslmode=require"
+    assert cleaned == "postgresql+psycopg2://u:p@ep-cool.neon.tech/neondb?sslmode=require"
+    assert ssl_req is True
+    assert "***" in _mask_secrets("postgresql://user:supersecret@host:5432/db")

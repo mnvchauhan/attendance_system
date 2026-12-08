@@ -3,4 +3,5 @@ flask-sqlalchemy>=3.1.0
 openpyxl>=3.1.0
 python-dotenv>=1.0.0
 psycopg2-binary>=2.9.9
+pg8000>=1.31.0
 tzdata>=2024.1
