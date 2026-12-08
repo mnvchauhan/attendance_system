@@ -529,3 +529,13 @@ def test_fresh_empty_startup_defaults(tmp_path):
         r = client.get(path)
         assert r.status_code == 200, f"Fresh GET {path} failed with {r.status_code}"
         assert "WCSC Attendance Manager" in r.data.decode() or path == "/scanner"
+
+    health = client.get("/health").get_json()
+    assert health["ok"] is True
+    assert health["storage"] == "sqlite_local"
+
+    from app import _sanitize_postgres_url
+    cleaned = _sanitize_postgres_url(
+        "postgres://u:p@ep-cool.neon.tech/neondb?sslmode=require&pgbouncer=true&channel_binding=require"
+    )
+    assert cleaned == "postgresql://u:p@ep-cool.neon.tech/neondb?sslmode=require"

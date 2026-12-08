@@ -1,6 +1,7 @@
 import os
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from dotenv import load_dotenv
-from flask import Flask, Response, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory
 from sqlalchemy.exc import IntegrityError
 
 from app.models import MediaAsset, db
@@ -8,6 +9,23 @@ from app.models import MediaAsset, db
 load_dotenv()
 
 _INITIALIZED_URIS: set[str] = set()
+_DROP_DSN_PARAMS = {"pgbouncer", "connection_limit", "pool_timeout", "schema", "channel_binding"}
+
+
+def _sanitize_postgres_url(url: str) -> str:
+    """Normalize postgres scheme and strip Node/Prisma-only query args unsupported by psycopg2."""
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql://", 1)
+    if url.startswith("postgresql"):
+        parts = urlsplit(url)
+        if parts.query:
+            kept = [
+                (k, v)
+                for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                if k.lower() not in _DROP_DSN_PARAMS
+            ]
+            url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept), parts.fragment))
+    return url
 
 
 def _resolve_database_url(instance_path: str) -> str:
@@ -21,12 +39,10 @@ def _resolve_database_url(instance_path: str) -> str:
         os.environ.get("NEON_DATABASE_URL"),
     ]
     for raw in candidates:
-        url = (raw or "").strip()
+        url = (raw or "").strip().strip("'\"")
         if not url or url.startswith("prisma+postgres://"):
             continue
-        if url.startswith("postgres://"):
-            url = url.replace("postgres://", "postgresql://", 1)
-        return url
+        return _sanitize_postgres_url(url)
 
     sqlite_path = os.path.join(instance_path, "attendance.db")
     return f"sqlite:///{sqlite_path}"
@@ -119,6 +135,14 @@ def create_app(test_config=None):
                 headers={"Cache-Control": "public, max-age=86400"},
             )
         return ("Not found", 404)
+
+    @app.route("/health")
+    def health_check():
+        uri = str(app.config.get("SQLALCHEMY_DATABASE_URI", ""))
+        backend = "sqlite_ephemeral" if app.config.get("IS_EPHEMERAL_VERCEL_DB") else (
+            "sqlite_local" if uri.startswith("sqlite") else uri.split(":", 1)[0]
+        )
+        return jsonify({"ok": True, "storage": backend, "persistent": not app.config.get("IS_EPHEMERAL_VERCEL_DB")})
 
     @app.context_processor
     def inject_globals():
