@@ -38,10 +38,20 @@ def _resolve_database_url(instance_path: str) -> str:
         os.environ.get("DATABASE_URL_UNPOOLED"),
         os.environ.get("NEON_DATABASE_URL"),
         os.environ.get("SUPABASE_DB_URL"),
+        os.environ.get("DIRECT_URL"),
+        os.environ.get("DB_URL"),
     ]
     for key, val in sorted(os.environ.items()):
         upper = key.upper()
-        if upper.endswith(("_DATABASE_URL", "_POSTGRES_URL", "_POSTGRES_PRISMA_URL", "_POSTGRES_URL_NON_POOLING")):
+        if upper.endswith(
+            (
+                "_DATABASE_URL",
+                "_POSTGRES_URL",
+                "_POSTGRES_PRISMA_URL",
+                "_POSTGRES_URL_NON_POOLING",
+                "_DIRECT_URL",
+            )
+        ):
             candidates.append(val)
 
     for raw in candidates:
@@ -148,7 +158,19 @@ def create_app(test_config=None):
         backend = "sqlite_ephemeral" if app.config.get("IS_EPHEMERAL_VERCEL_DB") else (
             "sqlite_local" if uri.startswith("sqlite") else uri.split(":", 1)[0]
         )
-        return jsonify({"ok": True, "storage": backend, "persistent": not app.config.get("IS_EPHEMERAL_VERCEL_DB")})
+        db_env_keys = sorted(
+            k
+            for k in os.environ
+            if any(token in k.upper() for token in ("DATABASE_URL", "POSTGRES", "NEON", "SUPABASE"))
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "storage": backend,
+                "persistent": not app.config.get("IS_EPHEMERAL_VERCEL_DB"),
+                "db_env_keys": db_env_keys,
+            }
+        )
 
     @app.context_processor
     def inject_globals():
